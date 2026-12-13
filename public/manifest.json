@@ -1,0 +1,35 @@
+{
+  "id": "/",
+  "name": "HomeGym | جيمك المنزلي بدون معدات",
+  "short_name": "HomeGym",
+  "description": "جيمك المنزلي بدون معدات — 15 دقيقة يومياً لبناء العضلات أو التخسيس من منزلك.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#0E1117",
+  "theme_color": "#0E1117",
+  "categories": ["fitness", "health", "lifestyle"],
+  "icons": [
+    {
+      "src": "/icons/icon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
