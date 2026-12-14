@@ -45,6 +45,10 @@ export const metadata: Metadata = {
       { url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
     ],
   },
+  other: {
+    "spaceremit-verification":
+      "59ZLTN1NGRV2842VESC26CO0A66W7AVZW05G92HWS3Z7GT1KL8",
+  },
 };
 
 export const viewport: Viewport = {
