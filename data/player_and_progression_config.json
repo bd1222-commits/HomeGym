@@ -1,0 +1,133 @@
+{
+  "schema_version": "2.0.0",
+  "status": "technical_review_only_not_for_direct_supabase_import",
+  "player_config": {
+    "sequence": [
+      "PREVIEW",
+      "PREP",
+      "WORK",
+      "REST",
+      "NEXT_EXERCISE"
+    ],
+    "prep_duration_sec": 30,
+    "default_rest_duration_sec": 30,
+    "rest_extension_increment_sec": 15,
+    "max_rest_extensions_per_set": 3,
+    "block_transition_sec": 10,
+    "skip_exercise_allowed": true,
+    "skip_prep_allowed": true,
+    "omit_rest_after_final_exercise": true,
+    "warmup_fixed_work_sec": 30,
+    "cooldown_fixed_work_sec": 30
+  },
+  "duration_templates": {
+    "15": {
+      "target_minutes": 15,
+      "warmup_count": 2,
+      "warmup_ids": [
+        "ex_warmup_march_in_place",
+        "ex_warmup_arm_circles"
+      ],
+      "main_exercise_count": 3,
+      "main_rounds": 2,
+      "cooldown_count": 2,
+      "cooldown_ids": [
+        "ex_cool_cobra_stretch",
+        "ex_cool_calf_hamstring_stretch"
+      ],
+      "recovery_exercise_count": 5,
+      "recovery_rounds": 2,
+      "recovery_total_sec": 870
+    },
+    "30": {
+      "target_minutes": 30,
+      "warmup_count": 3,
+      "warmup_ids": [
+        "ex_warmup_march_in_place",
+        "ex_warmup_arm_circles",
+        "ex_warmup_hip_torso_circles"
+      ],
+      "main_exercise_count": 5,
+      "main_rounds": 3,
+      "cooldown_count": 2,
+      "cooldown_ids": [
+        "ex_cool_cobra_stretch",
+        "ex_cool_calf_hamstring_stretch"
+      ],
+      "recovery_exercise_count": 5,
+      "recovery_rounds": 4,
+      "recovery_total_sec": 1770
+    },
+    "45": {
+      "target_minutes": 45,
+      "warmup_count": 3,
+      "warmup_ids": [
+        "ex_warmup_march_in_place",
+        "ex_warmup_arm_circles",
+        "ex_warmup_hip_torso_circles"
+      ],
+      "standard_mode_max_work_sec": 35,
+      "standard_mode": {
+        "main_exercise_count": 6,
+        "main_rounds": 4,
+        "cooldown_count": 2,
+        "cooldown_ids": [
+          "ex_cool_cobra_stretch",
+          "ex_cool_calf_hamstring_stretch"
+        ]
+      },
+      "high_work_mode_min_work_sec": 40,
+      "high_work_mode": {
+        "main_exercise_count": 7,
+        "main_rounds": 3,
+        "cooldown_count": 3,
+        "cooldown_ids": [
+          "ex_mob_hip_capsule",
+          "ex_cool_cobra_stretch",
+          "ex_cool_calf_hamstring_stretch"
+        ]
+      },
+      "recovery_exercise_count": 6,
+      "recovery_rounds": 5,
+      "recovery_total_sec": 2670
+    }
+  },
+  "progression_rules": {
+    "mode": "non_cumulative_from_base",
+    "levels": {
+      "beginner": {
+        "base_work_sec": 30,
+        "max_safe_work_sec": 45,
+        "week_offsets_sec": {
+          "week_1_days_1_7": 0,
+          "week_2_days_8_14": 5,
+          "week_3_days_15_21": 10,
+          "week_4_days_22_28": 15,
+          "day_29_assessment": 5
+        }
+      },
+      "intermediate": {
+        "base_work_sec": 35,
+        "max_safe_work_sec": 45,
+        "week_offsets_sec": {
+          "week_1_days_1_7": 0,
+          "week_2_days_8_14": 5,
+          "week_3_days_15_21": 10,
+          "week_4_days_22_28": 10,
+          "day_29_assessment": 5
+        }
+      },
+      "advanced": {
+        "base_work_sec": 40,
+        "max_safe_work_sec": 50,
+        "week_offsets_sec": {
+          "week_1_days_1_7": 0,
+          "week_2_days_8_14": 5,
+          "week_3_days_15_21": 5,
+          "week_4_days_22_28": 10,
+          "day_29_deload": -5
+        }
+      }
+    }
+  }
+}

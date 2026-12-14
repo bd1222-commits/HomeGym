@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { ProgramsBrowserClient } from "@/components/ProgramsBrowserClient";
+import { SubscriptionPaywall } from "@/components/SubscriptionPaywall";
+import { getSubscriptionAccessState } from "@/lib/subscriptions";
 import { createClient } from "@/lib/supabase/server";
 import type { Program, ProgramDay, TrainingDuration, UserProgram } from "@/types/database";
 
@@ -36,10 +38,29 @@ export default async function ProgramsPage() {
         .order("last_activity_at", { ascending: false }),
       supabase
         .from("profiles")
-        .select("is_pro, active_program_id, selected_duration_minutes")
+        .select(
+          "display_name, is_pro, pro_expires_at, pro_plan, trial_started_at, created_at, free_messages_used, active_program_id, selected_duration_minutes"
+        )
         .eq("id", user.id)
         .maybeSingle(),
     ]);
+
+  const accessState = getSubscriptionAccessState(profileRow);
+  if (accessState.isLocked) {
+    return (
+      <SubscriptionPaywall
+        userId={user.id}
+        userEmail={user.email ?? null}
+        userName={profileRow?.display_name ?? null}
+        title={
+          accessState.status === "pro_expired"
+            ? "انتهى اشتراك HomeGym PRO"
+            : "انتهت فترة التجربة المجانية (24 ساعة)"
+        }
+        description="انتهت مدة التجربة المجانية ليوم واحد. اشترك في إحدى باقات Pro لفتح جميع خطط الـ 30 يوماً وتصفح البرامج."
+      />
+    );
+  }
 
   const rawDur = profileRow?.selected_duration_minutes;
   const initialDuration: TrainingDuration =
@@ -53,7 +74,7 @@ export default async function ProgramsPage() {
       initialEnrollments={(enrollRows ?? []) as UserProgram[]}
       activeProgramId={profileRow?.active_program_id ?? null}
       initialDuration={initialDuration}
-      isPro={Boolean(profileRow?.is_pro)}
+      isPro={accessState.hasActivePro}
     />
   );
 }

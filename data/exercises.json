@@ -1,0 +1,1573 @@
+{
+  "schema_version": "2.0.0",
+  "status": "technical_review_only_not_for_direct_supabase_import",
+  "total_exercises": 60,
+  "exercises": [
+    {
+      "id": "ex_chest_wall_pushup",
+      "name_ar": "الضغط على الجدار",
+      "name_en": "Wall Push-Up",
+      "short_description": "تمرين دفع آمن للمبتدئين لتقوية الصدر والأكتاف بزاوية مائلة.",
+      "primary_muscle": "الصدر",
+      "secondary_muscles": [
+        "الأكتاف",
+        "الترايسبس"
+      ],
+      "difficulty": "مبتدئ",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "قف على بعد ذراع أمام جدار ثابت وضع راحتيك بمستوى الصدر.",
+        "اثنِ المرفقين ببطء لتقريب الصدر من الجدار مع استقامة الجسم.",
+        "ادفع الجدار للعودة إلى وضع البداية بتحكم."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 30,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": null,
+      "safety_and_common_mistakes": "أبقِ الجسم مستقيماً وتجنب تقوس أسفل الظهر أو رفع الكتفين نحو الأذنين."
+    },
+    {
+      "id": "ex_chest_knee_pushup",
+      "name_ar": "الضغط على الركبتين",
+      "name_en": "Knee Push-Up",
+      "short_description": "تدرج عملي للضغط الأرضي يقلل الحمل على المفاصل ويبني قوة الصدر.",
+      "primary_muscle": "الصدر",
+      "secondary_muscles": [
+        "الترايسبس",
+        "البطن"
+      ],
+      "difficulty": "مبتدئ",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "ارتكز على الركبتين وراحتي اليدين أسفل الكتفين مباشرة.",
+        "شد البطن واخفض الصدر نحو الأرض بزاوية مرفقين 45 درجة.",
+        "ادفع الأرض بقوة للعودة لوضع البداية."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 30,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_chest_wall_pushup",
+      "safety_and_common_mistakes": "ضع سجادة تحت الركبتين ولا تفتح المرفقين بزاوية 90 درجة."
+    },
+    {
+      "id": "ex_chest_standard_pushup",
+      "name_ar": "الضغط القياسي",
+      "name_en": "Standard Push-Up",
+      "short_description": "التمرين الأساسي لبناء عضلات الصدر والترايسبس وثبات الجذع.",
+      "primary_muscle": "الصدر",
+      "secondary_muscles": [
+        "الترايسبس",
+        "الأكتاف",
+        "البطن"
+      ],
+      "difficulty": "متوسط",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "اتخذ وضع البلانك المرتفع مع اليدين أعرض قليلاً من الكتفين.",
+        "اخفض الصدر حتى يقارب الأرض مع إبقاء الجسم خطاً مستقيماً.",
+        "ادفع الأرض للأعلى مع الزفير دون قفل المرفقين بعنف."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 35,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_chest_knee_pushup",
+      "safety_and_common_mistakes": "شد البطن والمؤخرة لمنع هبوط الحوض نحو الأرض."
+    },
+    {
+      "id": "ex_chest_wide_pushup",
+      "name_ar": "الضغط بقبضة واسعة",
+      "name_en": "Wide-Grip Push-Up",
+      "short_description": "تنويع للضغط يركز الحمل بشكل أكبر على ألياف الصدر الخارجية.",
+      "primary_muscle": "الصدر",
+      "secondary_muscles": [
+        "الأكتاف الأمامية",
+        "الترايسبس"
+      ],
+      "difficulty": "متوسط",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "ضع اليدين أعرض من مستوى الكتفين بمسافة مريحة.",
+        "اخفض الصدر ببطء مع التحكم في لوحي الكتف.",
+        "ادفع للأعلى بسلاسة مع الحفاظ على استقامة الجذع."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 35,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_chest_knee_pushup",
+      "safety_and_common_mistakes": "لا تبالغ في توسيع اليدين لتجنب إجهاد مفصل الكتف الأمامي."
+    },
+    {
+      "id": "ex_chest_staggered_pushup",
+      "name_ar": "الضغط المتدرج لليدين",
+      "name_en": "Staggered-Hands Push-Up",
+      "short_description": "ضغط غير متماثل يرفع التحدي على الصدر وثبات الجذع.",
+      "primary_muscle": "الصدر",
+      "secondary_muscles": [
+        "الترايسبس",
+        "الجذع"
+      ],
+      "difficulty": "متقدم",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "في وضع الضغط قدّم يداً واحدة للأمام وأرجع الأخرى قليلاً.",
+        "انزل بالصدر ببطء ثم ادفع للأعلى بثبات.",
+        "بدّل موضع اليدين في منتصف الوقت."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 40,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_chest_standard_pushup",
+      "safety_and_common_mistakes": "تجنب التفاف الحوض أو ميلان الجذع نحو أحد الجانبين."
+    },
+    {
+      "id": "ex_chest_archer_pushup",
+      "name_ar": "ضغط الرامي الجانبي",
+      "name_en": "Archer Push-Up",
+      "short_description": "تمرين دفع متقدم ينقل معظم وزن الجسم على ذراع واحدة بالتناوب.",
+      "primary_muscle": "الصدر",
+      "secondary_muscles": [
+        "الأكتاف",
+        "الترايسبس"
+      ],
+      "difficulty": "متقدم",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "اتخذ وضع ضغط واسع مع توجيه الأصابع للخارج قليلاً.",
+        "اخفض جسمك نحو اليد اليمنى مع إبقاء اليسرى ممتدة تقريباً.",
+        "ادفع للأعلى وبدّل للجهة الأخرى بتحكم."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 40,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_chest_wide_pushup",
+      "safety_and_common_mistakes": "اهبط ببطء ولا تقفل مرفق الذراع الممتدة بعنف."
+    },
+    {
+      "id": "ex_back_wall_slides",
+      "name_ar": "انزلاق الذراعين على الجدار",
+      "name_en": "Wall Slides (Scapular Angels)",
+      "short_description": "تمرين آمن لتقوية أعلى الظهر وتحسين ثبات لوحي الكتف والقوام.",
+      "primary_muscle": "الظهر",
+      "secondary_muscles": [
+        "الأكتاف الخلفية",
+        "المعينات"
+      ],
+      "difficulty": "مبتدئ",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "أسند ظهرك وكتفيك ومؤخرتك إلى جدار ثابت مع ثني الركبتين قليلاً.",
+        "ارفع ذراعيك بزاوية 90 درجة وألصق ظهر اليدين بالجدار.",
+        "حرّك ذراعيك للأعلى والأسفل ببطء مع عصر لوحي الكتف."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 30,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": null,
+      "safety_and_common_mistakes": "حافظ على ملامسة أسفل الظهر للجدار وتجنب إبراز القفص الصدري للأمام."
+    },
+    {
+      "id": "ex_back_prone_towel_pulldown",
+      "name_ar": "السحب العلوي بالمنشفة على الأرض",
+      "name_en": "Prone Floor Towel Lat Pulldown",
+      "short_description": "محاكاة آمنة لتمرين السحب العلوي للظهر باستخدام منشفة دون أثاث.",
+      "primary_muscle": "الظهر",
+      "secondary_muscles": [
+        "العضلة العريضة",
+        "الأكتاف الخلفية"
+      ],
+      "difficulty": "مبتدئ",
+      "exercise_type": "قوة",
+      "equipment": "أداة منزلية بسيطة (منشفة قوية)",
+      "steps": [
+        "استلقِ على بطنك وأمسك طرفي منشفة قوية أمام رأسك بشد للخارج.",
+        "ارفع الصدر قليلاً واسحب المنشفة نحو أعلى الصدر مع تقريب المرفقين للجذع.",
+        "اثبت ثانية واعصر الظهر ثم مد الذراعين ببطء."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 30,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_back_wall_slides",
+      "safety_and_common_mistakes": "أبقِ النظر للأسفل لحماية الرقبة وحافظ على شد المنشفة باستمرار."
+    },
+    {
+      "id": "ex_back_bird_dog",
+      "name_ar": "التوازن القطري (بيرد-دوغ)",
+      "name_en": "Bird-Dog",
+      "short_description": "تمرين ثبات للعمود الفقري يقوي أسفل الظهر والبطن والمؤخرة.",
+      "primary_muscle": "الظهر",
+      "secondary_muscles": [
+        "البطن",
+        "المؤخرة"
+      ],
+      "difficulty": "مبتدئ",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "ارتكز على اليدين والركبتين مع استقامة الظهر.",
+        "امدُد الذراع اليمنى للأمام والساق اليسرى للخلف بالتزامن.",
+        "اثبت ثانيتين ثم عُد ببطء وبدّل الجانبين."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 30,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": null,
+      "safety_and_common_mistakes": "تجنب رفع الساق أعلى من مستوى الظهر أو إمالة الحوض."
+    },
+    {
+      "id": "ex_back_superman",
+      "name_ar": "سوبرمان لتقوية الظهر",
+      "name_en": "Superman Back Extension",
+      "short_description": "تقوية السلسلة الخلفية وعضلات الظهر الناصبة للعمود الفقري.",
+      "primary_muscle": "الظهر",
+      "secondary_muscles": [
+        "المؤخرة",
+        "أسفل الظهر"
+      ],
+      "difficulty": "متوسط",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "استلقِ على بطنك مع مد الذراعين للأمام والساقين للخلف.",
+        "ارفع الصدر والذراعين والفخذين برفق عن الأرض.",
+        "اثبت ثانية واحدة ثم انزل ببطء وتحكم."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 35,
+      "rest_duration_sec": 30,
+      "video_url": "https://cdn.jsdelivr.net/gh/namnq/workout-free-videos@v2.0.0/media/video/superman.mp4",
+      "video_license": "CC0-1.0",
+      "easier_alternative_id": "ex_back_bird_dog",
+      "safety_and_common_mistakes": "تجنب النفض السريع أو رفع الرأس للأعلى لإبعاد الضغط عن الرقبة."
+    },
+    {
+      "id": "ex_back_prone_ytw",
+      "name_ar": "رفع الذراعين بحروف Y-T-W",
+      "name_en": "Prone Y-T-W Raises",
+      "short_description": "استهداف شامل لأعلى ومنتصف الظهر والأكتاف الخلفية.",
+      "primary_muscle": "الظهر",
+      "secondary_muscles": [
+        "الأكتاف الخلفية",
+        "وسط الظهر"
+      ],
+      "difficulty": "متوسط",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "استلقِ على بطنك وجبهتك قريبة من الأرض.",
+        "ارفع الذراعين للأمام بشكل Y ثم للجانبين بشكل T ثم اسحب المرفقين بشكل W.",
+        "كرر التسلسل ببطء مع عصر لوحي الكتف في كل وضعية."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 35,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_back_wall_slides",
+      "safety_and_common_mistakes": "وجّه الإبهامين للأعلى ولا ترفع الكتفين باتجاه الأذنين."
+    },
+    {
+      "id": "ex_back_reverse_snow_angels",
+      "name_ar": "ملائكة الثلج العكسية",
+      "name_en": "Reverse Snow Angels",
+      "short_description": "حركة قوسية كاملة تقوي الظهر العلوي والكتف الخلفي.",
+      "primary_muscle": "الظهر",
+      "secondary_muscles": [
+        "الأكتاف الخلفية",
+        "شبه المنحرفة"
+      ],
+      "difficulty": "متوسط",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "استلقِ على بطنك وذراعاك ممدودتان بجانب الفخذين.",
+        "ارفع الذراعين قليلاً وحركهما بقوس واسع للأمام حتى فوق الرأس.",
+        "أعدهما ببطء للخلف مع استمرار الشد في الظهر."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 35,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_back_prone_towel_pulldown",
+      "safety_and_common_mistakes": "حافظ على استرخاء الرقبة وتجنب شد أسفل الظهر المفرط."
+    },
+    {
+      "id": "ex_back_floor_towel_pull",
+      "name_ar": "السحب الأرضي المنزلق بالمنشفة",
+      "name_en": "Prone Floor Towel Pull",
+      "short_description": "تمرين سحب منزلي متقدم يستخدم احتكاك الأرض لتقوية العضلة العريضة.",
+      "primary_muscle": "الظهر",
+      "secondary_muscles": [
+        "العضلة العريضة",
+        "البايسبس",
+        "البطن"
+      ],
+      "difficulty": "متقدم",
+      "exercise_type": "قوة",
+      "equipment": "أداة منزلية بسيطة (منشفة قوية)",
+      "steps": [
+        "استلقِ على بطنك فوق منشفة على أرضية ملساء ومد يديك للأمام على الأرض.",
+        "اضغط براحتي اليدين واسحب جسمك للأمام باستخدام عضلات الظهر والمرفقين.",
+        "ادفع للخلف ببطء للعودة وكرر الحركة بتحكم."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 40,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_back_prone_towel_pulldown",
+      "safety_and_common_mistakes": "استخدم أرضية ملساء واسحب بالمرفقين نحو الجذع دون تقوس الرقبة."
+    },
+    {
+      "id": "ex_shld_seated_t_raises",
+      "name_ar": "الرفع الجانبي بوزن الجسم",
+      "name_en": "Standing Isometric T-Raises",
+      "short_description": "تقوية التحمل العضلي للأكتاف الجانبية دون الحاجة لأوزان.",
+      "primary_muscle": "الأكتاف",
+      "secondary_muscles": [
+        "شبه المنحرفة",
+        "الظهر العلوي"
+      ],
+      "difficulty": "مبتدئ",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "قف باستقامة وذراعاك بجانبيك.",
+        "ارفع الذراعين للجانبين حتى مستوى الكتفين بشكل حرف T.",
+        "اثبت ثانيتين ثم انزل ببطء وكرر."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 30,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": null,
+      "safety_and_common_mistakes": "لا ترفع اليدين فوق مستوى الكتف ولا تشد عضلات الرقبة."
+    },
+    {
+      "id": "ex_shld_bottle_lateral_raise",
+      "name_ar": "الرفرفة الجانبية بقارورتي ماء",
+      "name_en": "Water-Bottle Lateral Raise",
+      "short_description": "عزل للكتف الجانبي باستخدام مقاومتين منزليتين آمنتين.",
+      "primary_muscle": "الأكتاف",
+      "secondary_muscles": [
+        "الساعد"
+      ],
+      "difficulty": "مبتدئ",
+      "exercise_type": "قوة",
+      "equipment": "أداة منزلية بسيطة (قارورتا ماء ممتلئتان)",
+      "steps": [
+        "أمسك قارورتي ماء ممتلئتين وقف باستقامة مع ثني خفيف بالمرفقين.",
+        "ارفع الذراعين للجانبين حتى مستوى الكتفين بتحكم.",
+        "أنزل القارورتين ببطء دون ارتخاء مفاجئ."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 30,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_shld_seated_t_raises",
+      "safety_and_common_mistakes": "تجنب أرجحة الجذع لرفع الوزن وحافظ على معصمين مستقيمين."
+    },
+    {
+      "id": "ex_shld_pike_hold",
+      "name_ar": "ثبات وضع الجبل للأكتاف",
+      "name_en": "Pike Shoulder Hold",
+      "short_description": "تثبيت علوي يهيئ الأكتاف للضغط العمودي دون ضغط مفرط.",
+      "primary_muscle": "الأكتاف",
+      "secondary_muscles": [
+        "البطن",
+        "الظهر العلوي"
+      ],
+      "difficulty": "متوسط",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "ابدأ بوضع الضغط ثم ارفع الوركين للأعلى لتشكيل حرف V مقلوب.",
+        "ادفع الأرض بيديك وأبعد الكتفين عن الأذنين.",
+        "اثبت في الوضعية مع تنفس منتظم طوال الوقت."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 35,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_shld_seated_t_raises",
+      "safety_and_common_mistakes": "وزّع الوزن على كامل الكف واثنِ الركبتين قليلاً عند شد أوتار الركبة."
+    },
+    {
+      "id": "ex_shld_wall_shoulder_taps",
+      "name_ar": "لمس الكتفين بوضع البلانك",
+      "name_en": "Plank Shoulder Taps",
+      "short_description": "تقوية استقرار مفصل الكتف والجذع ضد الدوران.",
+      "primary_muscle": "الأكتاف",
+      "secondary_muscles": [
+        "البطن",
+        "الصدر",
+        "الجذع"
+      ],
+      "difficulty": "متوسط",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "اتخذ وضع البلانك المرتفع مع مباعدة القدمين قليلاً للتوازن.",
+        "ارفع اليد اليمنى للمس الكتف الأيسر ببطء دون تحريك الحوض.",
+        "أعدها للأرض وكرر باليد الأخرى."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 35,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_chest_knee_pushup",
+      "safety_and_common_mistakes": "امنع تأرجح الحوض يميناً ويساراً بشد البطن والمؤخرة."
+    },
+    {
+      "id": "ex_shld_pike_pushup",
+      "name_ar": "ضغط الأكتاف بوضع الجبل",
+      "name_en": "Pike Push-Up",
+      "short_description": "تمرين دفع عمودي متقدم لتقوية الأكتاف الأمامية والجانبية.",
+      "primary_muscle": "الأكتاف",
+      "secondary_muscles": [
+        "الترايسبس",
+        "الصدر العلوي"
+      ],
+      "difficulty": "متقدم",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "اتخذ وضع الجبل (حرف V مقلوب) مع ثبات اليدين والقدمين.",
+        "اثنِ المرفقين لإنزال قمة الرأس أمام خط اليدين قليلاً.",
+        "ادفع بقوة للعودة لوضع البداية."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 40,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_shld_pike_hold",
+      "safety_and_common_mistakes": "أنزل الرأس أمام اليدين وليس بينهما وتحكم بالنزول لتجنب ارتطام الرأس."
+    },
+    {
+      "id": "ex_arms_bottle_bicep_curl",
+      "name_ar": "ثني البايسبس بقارورتي ماء",
+      "name_en": "Water-Bottle Biceps Curl",
+      "short_description": "تقوية العضلة ذات الرأسين بمقاومة منزلية خفيفة ومعتمدة من NHS.",
+      "primary_muscle": "الذراعان والساعد",
+      "secondary_muscles": [
+        "الساعد"
+      ],
+      "difficulty": "مبتدئ",
+      "exercise_type": "قوة",
+      "equipment": "أداة منزلية بسيطة (قارورتا ماء ممتلئتان)",
+      "steps": [
+        "قف باستقامة ممسكاً قارورتي ماء وراحتا اليدين للأمام.",
+        "اثنِ المرفقين لرفع القارورتين نحو الكتفين مع تثبيت العضدين.",
+        "أنزلهما ببطء حتى الامتداد المتحكم."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 30,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": null,
+      "safety_and_common_mistakes": "ثبّت المرفقين بجانب الجذع وتجنب إمالة الظهر للخلف."
+    },
+    {
+      "id": "ex_arms_forearm_wrist_curl",
+      "name_ar": "تقوية الساعد والمعصم بقارورتي ماء",
+      "name_en": "Water-Bottle Wrist Curl",
+      "short_description": "تقوية عضلات الساعد والقبضة لحماية المعصم في تمارين الدفع.",
+      "primary_muscle": "الذراعان والساعد",
+      "secondary_muscles": [
+        "قبضة اليد"
+      ],
+      "difficulty": "مبتدئ",
+      "exercise_type": "قوة",
+      "equipment": "أداة منزلية بسيطة (قارورتا ماء ممتلئتان)",
+      "steps": [
+        "اجلس بثبات وأسند ساعديك على فخذيك وراحتا اليدين للأعلى.",
+        "أمسك القارورتين واثنِ المعصمين للأعلى ببطء.",
+        "أنزلهما بمدى مريح وكرر."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 30,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": null,
+      "safety_and_common_mistakes": "حرّك المعصم فقط دون رفع الساعد عن الفخذ وتوقف عند أي وخز بالمعصم."
+    },
+    {
+      "id": "ex_arms_towel_iso_curl",
+      "name_ar": "السحب الثابت بالمنشفة للذراعين",
+      "name_en": "Standing Isometric Towel Curl",
+      "short_description": "شد متساوي الطول قوي للبايسبس والساعد دون أوزان حديدية.",
+      "primary_muscle": "الذراعان والساعد",
+      "secondary_muscles": [
+        "الساعد",
+        "الكتف الأمامي"
+      ],
+      "difficulty": "متوسط",
+      "exercise_type": "قوة",
+      "equipment": "أداة منزلية بسيطة (منشفة قوية)",
+      "steps": [
+        "مرر منشفة قوية تحت إحدى قدميك وأمسك طرفيها بكلتا اليدين.",
+        "اثنِ المرفقين بزاوية 90 درجة واسحب المنشفة للأعلى بثبات لمدة 5 ثوانٍ.",
+        "ارخِ الشد ثانيتين ثم كرر حتى انتهاء الوقت."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 35,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_arms_bottle_bicep_curl",
+      "safety_and_common_mistakes": "تنفّس بانتظام ولا تحبس نفسك أثناء الشد المتساوي الطول."
+    },
+    {
+      "id": "ex_arms_plank_ups",
+      "name_ar": "الصعود والهبوط من البلانك",
+      "name_en": "Plank-Ups",
+      "short_description": "بديل أرضي آمن لمتوازي الكرسي يقوي الترايسبس والأكتاف والجذع.",
+      "primary_muscle": "الذراعان والساعد",
+      "secondary_muscles": [
+        "الصدر",
+        "الأكتاف",
+        "البطن"
+      ],
+      "difficulty": "متوسط",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "ابدأ بوضع البلانك المرتفع مع شد البطن والمؤخرة.",
+        "انزل إلى الساعد الأيمن ثم الأيسر للوصول للبلانك المنخفض.",
+        "ادفع بيدك اليمنى ثم اليسرى للصعود وبدّل الذراع البادئة كل تكرار."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 35,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_chest_knee_pushup",
+      "safety_and_common_mistakes": "تجنب تأرجح الورك وضع اليد أسفل الكتف مباشرة أثناء الصعود."
+    },
+    {
+      "id": "ex_arms_diamond_pushup",
+      "name_ar": "الضغط الماسي للترايسبس",
+      "name_en": "Diamond Push-Up",
+      "short_description": "تمرين متقدم وآمن لاستهداف الترايسبس والصدر الداخلي دون كرسي.",
+      "primary_muscle": "الذراعان والساعد",
+      "secondary_muscles": [
+        "الصدر الداخلي",
+        "الأكتاف"
+      ],
+      "difficulty": "متقدم",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "في وضع الضغط قرّب اليدين أسفل الصدر لتشكيل مثلث بين الإبهامين والسبابتين.",
+        "اخفض الصدر ببطء مع إبقاء المرفقين قريبين من الجذع.",
+        "ادفع للأعلى بقوة مع عصر عضلة الترايسبس."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 40,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_chest_standard_pushup",
+      "safety_and_common_mistakes": "لا تباعد المرفقين للخارج وبدّل للركبتين عند شعور بإجهاد المعصمين."
+    },
+    {
+      "id": "ex_core_dead_bug",
+      "name_ar": "الحشرة الميتة للثبات البطني",
+      "name_en": "Dead Bug",
+      "short_description": "أفضل تمرين آمن لأسفل الظهر لتقوية عضلات البطن العميقة.",
+      "primary_muscle": "البطن والعضلات الجانبية",
+      "secondary_muscles": [
+        "أسفل الظهر",
+        "الورك"
+      ],
+      "difficulty": "مبتدئ",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "استلقِ على ظهرك وارفع الذراعين للأعلى واثنِ الركبتين بزاوية 90 درجة.",
+        "اخفض الذراع اليمنى للخلف والساق اليسرى للأمام ببطء مع إلصاق أسفل الظهر بالأرض.",
+        "عُد للمنتصف وبدّل الجانبين."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 30,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": null,
+      "safety_and_common_mistakes": "أوقف نزول الساق فوراً إذا بدأ أسفل الظهر بالارتفاع عن الأرض."
+    },
+    {
+      "id": "ex_core_sit_up",
+      "name_ar": "النهوض البطني المتحكم به",
+      "name_en": "Controlled Sit-Up",
+      "short_description": "تقوية عضلة البطن المستقيمة بحركة متحكمة دون اندفاع.",
+      "primary_muscle": "البطن والعضلات الجانبية",
+      "secondary_muscles": [
+        "مثنيات الورك"
+      ],
+      "difficulty": "مبتدئ",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "استلقِ على ظهرك مع ثني الركبتين وتثبيت القدمين على الأرض.",
+        "ضع اليدين على الصدر وانهض بالجذع ببطء باستخدام البطن.",
+        "انزل فقرةً تلو الأخرى بتحكم كامل."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 30,
+      "rest_duration_sec": 30,
+      "video_url": "https://cdn.jsdelivr.net/gh/namnq/workout-free-videos@v2.0.0/media/video/sit-up.mp4",
+      "video_license": "CC0-1.0",
+      "easier_alternative_id": "ex_core_dead_bug",
+      "safety_and_common_mistakes": "لا تسحب الرقبة بيديك وتجنب الصعود بالاندفاع السريع."
+    },
+    {
+      "id": "ex_core_front_plank",
+      "name_ar": "البلانك الأمامي على الساعدين",
+      "name_en": "Front Plank",
+      "short_description": "تمرين ثبات أساسي للجذع كاملاً معتمد من ACE Fitness.",
+      "primary_muscle": "البطن والعضلات الجانبية",
+      "secondary_muscles": [
+        "الظهر",
+        "الأكتاف",
+        "المؤخرة"
+      ],
+      "difficulty": "متوسط",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "ارتكز على الساعدين أسفل الكتفين وأصابع القدمين.",
+        "ارفع الجسم في خط مستقيم من الرأس حتى الكعبين.",
+        "شد البطن والفخذين وتنفّس بانتظام طوال المدة."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 35,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_core_dead_bug",
+      "safety_and_common_mistakes": "تجنب هبوط أسفل الظهر أو رفع الورك عالياً وتوقف عند أي ألم بالظهر."
+    },
+    {
+      "id": "ex_core_side_plank",
+      "name_ar": "البلانك الجانبي للخواصر",
+      "name_en": "Side Plank",
+      "short_description": "تقوية العضلات المائلة الجانبية واستقرار الحوض.",
+      "primary_muscle": "البطن والعضلات الجانبية",
+      "secondary_muscles": [
+        "الأكتاف",
+        "المؤخرة الجانبية"
+      ],
+      "difficulty": "متوسط",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "استلقِ على جانبك وارتكز على الساعد أسفل الكتف مباشرة.",
+        "ارفع الورك ليكون الجسم خطاً مستقيماً وثابتاً.",
+        "بدّل إلى الجانب الآخر في منتصف الوقت."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 35,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_core_front_plank",
+      "safety_and_common_mistakes": "امنع هبوط الورك للأسفل أو التفاف الكتف العلوي للأمام."
+    },
+    {
+      "id": "ex_core_lying_leg_raise",
+      "name_ar": "رفع الساقين مستلقياً",
+      "name_en": "Lying Floor Leg Raise",
+      "short_description": "استهداف الجزء السفلي من البطن بتحكم كامل في الحوض.",
+      "primary_muscle": "البطن والعضلات الجانبية",
+      "secondary_muscles": [
+        "مثنيات الورك"
+      ],
+      "difficulty": "متوسط",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "استلقِ على ظهرك وضع يديك بجانبك أو أسفل المؤخرة قليلاً للدعم.",
+        "ارفع الساقين معاً ببطء حتى زاوية 90 درجة.",
+        "أنزلهما ببطء وتوقف قبل ملامسة الأرض مع تثبيت أسفل الظهر."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 35,
+      "rest_duration_sec": 30,
+      "video_url": "https://cdn.jsdelivr.net/gh/namnq/workout-free-videos@v2.0.0/media/video/lying-floor-leg-raise.mp4",
+      "video_license": "CC0-1.0",
+      "easier_alternative_id": "ex_core_dead_bug",
+      "safety_and_common_mistakes": "لا تسمح بتقوس أسفل الظهر أثناء النزول واثنِ الركبتين قليلاً عند الحاجة."
+    },
+    {
+      "id": "ex_core_bicycle_crunch",
+      "name_ar": "طحن الدراجة للبطن والخواصر",
+      "name_en": "Bicycle Crunch",
+      "short_description": "تمرين حركي فعال للبطن والعضلات المائلة.",
+      "primary_muscle": "البطن والعضلات الجانبية",
+      "secondary_muscles": [
+        "المائلة الداخلية والخارجية"
+      ],
+      "difficulty": "متوسط",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "استلقِ على ظهرك وارفع الكتفين والساقين قليلاً عن الأرض.",
+        "أدر الكتف الأيمن نحو الركبة اليسرى مع مد الساق اليمنى.",
+        "بدّل الجانبين ببطء وتحكم دون شد الرقبة."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 35,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_core_dead_bug",
+      "safety_and_common_mistakes": "حرّك القفص الصدري وليس المرفق فقط وتجنب السرعة العشوائية."
+    },
+    {
+      "id": "ex_core_hollow_body_hold",
+      "name_ar": "ثبات الجسم المجوّف",
+      "name_en": "Hollow Body Hold",
+      "short_description": "أعلى درجات ثبات البطن العميق للمستوى المتقدم.",
+      "primary_muscle": "البطن والعضلات الجانبية",
+      "secondary_muscles": [
+        "مثنيات الورك",
+        "الفخذ الأمامي"
+      ],
+      "difficulty": "متقدم",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "استلقِ على ظهرك وألصق أسفل الظهر بالأرض تماماً.",
+        "ارفع الكتفين والذراعين الممدودتين للخلف والساقين الممدودتين قليلاً عن الأرض.",
+        "حافظ على شكل قوس مقعّر وتنفّس بهدوء."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 40,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_core_dead_bug",
+      "safety_and_common_mistakes": "إذا ارتفع أسفل الظهر عن الأرض ارفع الساقين للأعلى فوراً."
+    },
+    {
+      "id": "ex_legs_wall_sit",
+      "name_ar": "الجلوس الثابت على الجدار",
+      "name_en": "Wall Sit",
+      "short_description": "تمرين ثبات آمن للركبتين يقوي الفخذ الأمامي والتحمل.",
+      "primary_muscle": "الأرجل",
+      "secondary_muscles": [
+        "المؤخرة",
+        "البطن"
+      ],
+      "difficulty": "مبتدئ",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "أسند ظهرك لجدار ثابت وانزل حتى تقترب الفخذان من التوازي مع الأرض.",
+        "ضع القدمين بعرض الكتفين والركبتين فوق الكاحلين مباشرة.",
+        "اثبت في الوضعية مع إبقاء اليدين بجانبك."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 30,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": null,
+      "safety_and_common_mistakes": "لا تسند يديك على فخذيك ولا تدع الركبتين تميلان للداخل."
+    },
+    {
+      "id": "ex_legs_bodyweight_squat",
+      "name_ar": "القرفصاء بوزن الجسم",
+      "name_en": "Bodyweight Squat",
+      "short_description": "التمرين الملكي للجزء السفلي لبناء قوة الفخذين والمؤخرة.",
+      "primary_muscle": "الأرجل",
+      "secondary_muscles": [
+        "المؤخرة",
+        "الجذع"
+      ],
+      "difficulty": "مبتدئ",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "قف والقدمان أعرض قليلاً من الكتفين مع فتح الأصابع قليلاً.",
+        "ادفع الورك للخلف وانزل كأنك تجلس على مقعد مع إبقاء الصدر مرفوعاً.",
+        "ادفع بالكعبين للوقوف وعصر المؤخرة."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 30,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_legs_wall_sit",
+      "safety_and_common_mistakes": "أبقِ الكعبين على الأرض والركبتين في نفس اتجاه أصابع القدم."
+    },
+    {
+      "id": "ex_legs_standing_calf_raise",
+      "name_ar": "رفع السمانة بدعم الجدار",
+      "name_en": "Standing Calf Raises (Wall)",
+      "short_description": "تقوية عضلة السمانة والكاحل بتوازن كامل بدعم الجدار.",
+      "primary_muscle": "الأرجل",
+      "secondary_muscles": [
+        "الكاحل"
+      ],
+      "difficulty": "مبتدئ",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "قف أمام جدار وضع أطراف أصابعك عليه للتوازن فقط.",
+        "ارفع الكعبين للأعلى بأقصى مدى واثبت ثانية واحدة.",
+        "أنزل الكعبين ببطء إلى الأرض وكرر."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 30,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": null,
+      "safety_and_common_mistakes": "تجنب الارتداد السريع وحافظ على استقامة الركبتين دون قفلهما."
+    },
+    {
+      "id": "ex_legs_reverse_lunge",
+      "name_ar": "الطعن الخلفي الآمن",
+      "name_en": "Reverse Lunge",
+      "short_description": "تمرين أحادي الساق أكثر أماناً للركبة من الطعن الأمامي.",
+      "primary_muscle": "الأرجل",
+      "secondary_muscles": [
+        "المؤخرة",
+        "التوازن"
+      ],
+      "difficulty": "متوسط",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "قف باستقامة ثم ارجع بقدم واحدة للخلف خطوة متوازنة.",
+        "اثنِ الركبتين ببطء حتى تقترب الخلفية من الأرض بزاوية 90 درجة.",
+        "ادفع بالقدم الأمامية للعودة للوقوف وبدّل الساقين."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 35,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_legs_bodyweight_squat",
+      "safety_and_common_mistakes": "أبقِ الجذع منتصباً وتجنب ارتطام الركبة الخلفية بالأرض."
+    },
+    {
+      "id": "ex_legs_lateral_lunge_reach",
+      "name_ar": "الطعن الجانبي مع مد الذراعين",
+      "name_en": "Alternating Lateral Lunge with Overhead Reach",
+      "short_description": "تقوية الفخذ الداخلي والخارجي والمؤخرة مع تحسين حركة الورك.",
+      "primary_muscle": "الأرجل",
+      "secondary_muscles": [
+        "المؤخرة",
+        "المقربات",
+        "الأكتاف"
+      ],
+      "difficulty": "متوسط",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "اتخذ خطوة واسعة للجانب الأيمن مع دفع الورك للخلف وثني الركبة اليمنى.",
+        "أبقِ الساق اليسرى مستقيمة وارفع الذراعين للأمام والأعلى.",
+        "ادفع للوقوف وبدّل للجانب الأيسر."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 35,
+      "rest_duration_sec": 30,
+      "video_url": "https://cdn.jsdelivr.net/gh/namnq/workout-free-videos@v2.0.0/media/video/alternating-lateral-lunge-with-overhead-reach.mp4",
+      "video_license": "CC0-1.0",
+      "easier_alternative_id": "ex_legs_bodyweight_squat",
+      "safety_and_common_mistakes": "حافظ على القدمين مسطحتين على الأرض وتجنب انحناء الظهر."
+    },
+    {
+      "id": "ex_legs_split_squat",
+      "name_ar": "القرفصاء المنفصلة الثابتة",
+      "name_en": "Stationary Split Squat",
+      "short_description": "تحميل عالٍ مستمر لكل ساق على حدة لزيادة القوة والتوازن.",
+      "primary_muscle": "الأرجل",
+      "secondary_muscles": [
+        "المؤخرة",
+        "البطن"
+      ],
+      "difficulty": "متقدم",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "قف في وضعية طعن ثابتة بقدم أمامية وأخرى خلفية مرفوعة الكعب.",
+        "انزل عمودياً للأرض ثم اصعد دون تحريك القدمين.",
+        "بدّل الساق الأمامية في منتصف الوقت."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 40,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_legs_reverse_lunge",
+      "safety_and_common_mistakes": "حافظ على استقامة الحوض ووزّع الوزن بنسبة 70% على الساق الأمامية."
+    },
+    {
+      "id": "ex_legs_jump_squat",
+      "name_ar": "القرفصاء القفزية",
+      "name_en": "Jump Squat",
+      "short_description": "تمرين بليومتري لتطوير القوة الانفجارية وحرق السعرات.",
+      "primary_muscle": "الأرجل",
+      "secondary_muscles": [
+        "المؤخرة",
+        "السمانة",
+        "اللياقة"
+      ],
+      "difficulty": "متقدم",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "انزل إلى وضع القرفصاء القياسي مع شد البطن.",
+        "ادفع الأرض بقوة للقفز عمودياً للأعلى.",
+        "اهبط بنعومة على مشط القدم ثم الكعب مع امتصاص الصدمة بثني الركبتين."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 40,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_legs_bodyweight_squat",
+      "safety_and_common_mistakes": "تجنب الهبوط بركبتين مستقيمتين واستبدله بالقرفصاء العادية عند أي ألم ركبة."
+    },
+    {
+      "id": "ex_glutes_bridge",
+      "name_ar": "جسر المؤخرة الأرضي",
+      "name_en": "Glute Bridge",
+      "short_description": "تفعيل مباشر وآمن للمؤخرة وأوتار الركبة وحماية أسفل الظهر.",
+      "primary_muscle": "المؤخرة",
+      "secondary_muscles": [
+        "أوتار الركبة",
+        "أسفل الظهر"
+      ],
+      "difficulty": "مبتدئ",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "استلقِ على ظهرك مع ثني الركبتين وتثبيت القدمين بعرض الورك.",
+        "ادفع بالكعبين لرفع الورك حتى يتشكل خط مستقيم من الكتف للركبة.",
+        "اعصر المؤخرة ثانية ثم انزل ببطء."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 30,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": null,
+      "safety_and_common_mistakes": "تجنب فرط تقوس أسفل الظهر في الأعلى."
+    },
+    {
+      "id": "ex_glutes_side_leg_lift",
+      "name_ar": "رفع الساق الجانبي مستلقياً",
+      "name_en": "Side-Lying Hip Abduction",
+      "short_description": "عزل لعضلة المؤخرة الوسطى لدعم ثبات الورك والركبة.",
+      "primary_muscle": "المؤخرة",
+      "secondary_muscles": [
+        "الورك الجانبي"
+      ],
+      "difficulty": "مبتدئ",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "استلقِ على جانبك مع استقامة الساقين فوق بعضهما.",
+        "ارفع الساق العلوية للأعلى ببطء بمدى مريح دون لف الورك.",
+        "أنزلها بتحكم وبدّل الجانب في منتصف الوقت."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 30,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": null,
+      "safety_and_common_mistakes": "حافظ على الوركين عموديين فوق بعضهما دون ميلان للخلف."
+    },
+    {
+      "id": "ex_glutes_fire_hydrant",
+      "name_ar": "دوائر الورك على أربع",
+      "name_en": "Fire Hydrant Circles",
+      "short_description": "تقوية المؤخرة الجانبية وتحسين حركية مفصل الورك.",
+      "primary_muscle": "المؤخرة",
+      "secondary_muscles": [
+        "مفصل الورك",
+        "البطن"
+      ],
+      "difficulty": "مبتدئ",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "ارتكز على اليدين والركبتين مع استقامة الظهر.",
+        "ارفع إحدى الركبتين جانبياً وارسم بها دوائر بطيئة ومتحكمة.",
+        "بدّل الساق في منتصف الوقت."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 30,
+      "rest_duration_sec": 30,
+      "video_url": "https://cdn.jsdelivr.net/gh/namnq/workout-free-videos@v2.0.0/media/video/fire-hydrant-circles.mp4",
+      "video_license": "CC0-1.0",
+      "easier_alternative_id": "ex_glutes_side_leg_lift",
+      "safety_and_common_mistakes": "وزّع الوزن بالتساوي على اليدين وامنع ميلان الجذع للجهة المقابلة."
+    },
+    {
+      "id": "ex_glutes_donkey_kicks",
+      "name_ar": "ركلات المؤخرة الخلفية",
+      "name_en": "Donkey Kicks",
+      "short_description": "عزل للمؤخرة الكبرى وأوتار الركبة بمدى حركي متحكم.",
+      "primary_muscle": "المؤخرة",
+      "secondary_muscles": [
+        "أوتار الركبة",
+        "الجذع"
+      ],
+      "difficulty": "متوسط",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "ارتكز على اليدين والركبتين مع شد البطن.",
+        "ادفع كعب إحدى القدمين نحو السقف مع بقاء الركبة مثنية 90 درجة.",
+        "أنزلها ببطء وبدّل الساق في منتصف الوقت."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 35,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_glutes_bridge",
+      "safety_and_common_mistakes": "لا تقوّس أسفل الظهر لرفع الساق أعلى من اللازم."
+    },
+    {
+      "id": "ex_glutes_single_leg_bridge",
+      "name_ar": "جسر المؤخرة بساق واحدة",
+      "name_en": "Single-Leg Glute Bridge",
+      "short_description": "تدرج متقدم لجسر المؤخرة يضاعف الحمل على كل جانب.",
+      "primary_muscle": "المؤخرة",
+      "secondary_muscles": [
+        "أوتار الركبة",
+        "الجذع"
+      ],
+      "difficulty": "متقدم",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "من وضع جسر المؤخرة مد إحدى الساقين للأمام بموازاة الفخذ الآخر.",
+        "ادفع بكعب الساق الثابتة لرفع الورك وعصر المؤخرة.",
+        "انزل ببطء وبدّل الساق في منتصف الوقت."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 40,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_glutes_bridge",
+      "safety_and_common_mistakes": "حافظ على استواء الحوض دون هبوط الجانب الحر."
+    },
+    {
+      "id": "ex_fb_squat_to_reach",
+      "name_ar": "القرفصاء مع المد العلوي",
+      "name_en": "Squat to Overhead Reach",
+      "short_description": "تمرين جسم كامل منخفض التأثير يرفع النبض ويحرك معظم المفاصل.",
+      "primary_muscle": "الجسم بالكامل",
+      "secondary_muscles": [
+        "الأرجل",
+        "الأكتاف",
+        "المؤخرة"
+      ],
+      "difficulty": "مبتدئ",
+      "exercise_type": "لياقة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "انزل إلى وضع القرفصاء بوزن الجسم بتحكم.",
+        "اصعد للوقوف ومد ذراعيك للأعلى مع شد البطن والوقوف على أطراف الأصابع اختيارياً.",
+        "كرر بإيقاع سلس ومتواصل."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 30,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_legs_bodyweight_squat",
+      "safety_and_common_mistakes": "تجنب تقوس أسفل الظهر عند رفع الذراعين للأعلى."
+    },
+    {
+      "id": "ex_fb_walkout_inchworm",
+      "name_ar": "المشي باليدين إلى البلانك",
+      "name_en": "Inchworm Walk-Out",
+      "short_description": "تمرين مركّب يجمع مرونة السلسلة الخلفية وقوة الأكتاف والجذع.",
+      "primary_muscle": "الجسم بالكامل",
+      "secondary_muscles": [
+        "أوتار الركبة",
+        "الأكتاف",
+        "البطن"
+      ],
+      "difficulty": "متوسط",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "قف باستقامة ثم انحنِ للمس الأرض بيديك مع ثني خفيف للركبتين عند الحاجة.",
+        "امشِ بيديك للأمام حتى تصل لوضع البلانك المرتفع واثبت ثانية.",
+        "ارجع بيديك نحو القدمين وقف باستقامة."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 35,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_back_bird_dog",
+      "safety_and_common_mistakes": "تجنب ترهل الحوض عند الوصول لوضع البلانك."
+    },
+    {
+      "id": "ex_fb_walkout_burpee",
+      "name_ar": "البيربي دون قفز",
+      "name_en": "Low-Impact Walk-Out Burpee",
+      "short_description": "بديل آمن للبيربي يرفع الحرق القلبي دون صدمة على المفاصل.",
+      "primary_muscle": "الجسم بالكامل",
+      "secondary_muscles": [
+        "الأرجل",
+        "الصدر",
+        "البطن"
+      ],
+      "difficulty": "متوسط",
+      "exercise_type": "لياقة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "انزل لوضع القرفصاء وضع راحتيك على الأرض.",
+        "ارجع بالقدمين خطوةً خطوة للخلف حتى وضع البلانك المرتفع.",
+        "ارجع بالقدمين خطوةً خطوة للأمام ثم قف وارفع ذراعيك للأعلى."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 35,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_fb_squat_to_reach",
+      "safety_and_common_mistakes": "ثبّت الجذع في البلانك ولا تدع أسفل الظهر يهبط للأسفل."
+    },
+    {
+      "id": "ex_fb_bear_crawl_hold",
+      "name_ar": "ثبات وضعية الدب",
+      "name_en": "Bear Crawl Hover Hold",
+      "short_description": "تمرين ثبات متقدم يشغل الأكتاف والبطن والفخذين معاً.",
+      "primary_muscle": "الجسم بالكامل",
+      "secondary_muscles": [
+        "الأكتاف",
+        "البطن",
+        "الفخذين"
+      ],
+      "difficulty": "متقدم",
+      "exercise_type": "قوة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "ارتكز على اليدين أسفل الكتفين والركبتين أسفل الوركين.",
+        "ارفع الركبتين بوصة واحدة فقط عن الأرض مع استواء الظهر تماماً.",
+        "اثبت مع تنفس منتظم طوال المدة."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 40,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_core_front_plank",
+      "safety_and_common_mistakes": "لا ترفع الورك عالياً وحافظ على شد البطن طوال الثبات."
+    },
+    {
+      "id": "ex_fb_standard_burpee",
+      "name_ar": "البيربي الكامل",
+      "name_en": "Standard Burpee",
+      "short_description": "أقوى تمارين الجسم الكامل لرفع النبض والصرف الحراري.",
+      "primary_muscle": "الجسم بالكامل",
+      "secondary_muscles": [
+        "الأرجل",
+        "الصدر",
+        "اللياقة"
+      ],
+      "difficulty": "متقدم",
+      "exercise_type": "لياقة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "انزل للقرفصاء وضع يديك على الأرض ثم اقفز بالقدمين للخلف لوضع البلانك.",
+        "اقفز بالقدمين للأمام نحو اليدين بثبات.",
+        "اقفز عمودياً للأعلى مع مد الذراعين واهبط بنعومة."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 40,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_fb_walkout_burpee",
+      "safety_and_common_mistakes": "تجنب هبوط الحوض في البلانك واستبدله بالبيربي دون قفز عند التعب."
+    },
+    {
+      "id": "ex_cardio_step_jacks",
+      "name_ar": "قفز الجاك بالخطوة (دون قفز)",
+      "name_en": "Low-Impact Step Jacks",
+      "short_description": "بديل منخفض التأثير لقفز الجاك يناسب المبتدئين وحماية الركبتين.",
+      "primary_muscle": "اللياقة والتحمل",
+      "secondary_muscles": [
+        "الأكتاف",
+        "الأرجل"
+      ],
+      "difficulty": "مبتدئ",
+      "exercise_type": "لياقة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "قف باستقامة ثم خطُ بالقدم اليمنى للجانب مع رفع الذراعين فوق الرأس.",
+        "أعد القدم والذراعين للمنتصف ثم كرر بالقدم اليسرى بإيقاع نشط.",
+        "حافظ على تنفس سلس ومستمر."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 30,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_warmup_march_in_place",
+      "safety_and_common_mistakes": "أبقِ الركبتين مثنيتين قليلاً وتجنب الشد المفاجئ في الكتفين."
+    },
+    {
+      "id": "ex_cardio_slow_climbers",
+      "name_ar": "تسلق الجبل البطيء المتحكم به",
+      "name_en": "Slow Controlled Mountain Climbers",
+      "short_description": "بديل منخفض الصدمة لتسلق الجبل يجمع حرق السعرات وتقوية البطن.",
+      "primary_muscle": "اللياقة والتحمل",
+      "secondary_muscles": [
+        "البطن",
+        "الأكتاف"
+      ],
+      "difficulty": "مبتدئ",
+      "exercise_type": "لياقة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "اتخذ وضع البلانك المرتفع مع الكتفين فوق المعصمين.",
+        "اسحب الركبة اليمنى ببطء نحو الصدر ثم أعدها للخلف.",
+        "بدّل للركبة اليسرى بإيقاع ثابت ومتحكم."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 30,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_warmup_march_in_place",
+      "safety_and_common_mistakes": "تجنب رفع الورك للأعلى أو ترهل أسفل الظهر."
+    },
+    {
+      "id": "ex_cardio_butt_kicks_step",
+      "name_ar": "ركل المؤخرة بالخطوة السريعة",
+      "name_en": "Low-Impact Standing Butt Kicks",
+      "short_description": "تنشيط هوائي منخفض التأثير لرفع النبض وتشغيل أوتار الركبة.",
+      "primary_muscle": "اللياقة والتحمل",
+      "secondary_muscles": [
+        "أوتار الركبة",
+        "السمانة"
+      ],
+      "difficulty": "مبتدئ",
+      "exercise_type": "لياقة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "قف باستقامة وانقل وزنك بالتناوب بين القدمين.",
+        "اثنِ الركبة لرفع الكعب نحو المؤخرة مع تحريك الذراعين بتناغم.",
+        "حافظ على إيقاع سريع ومتواصل دون قفز."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 30,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_warmup_march_in_place",
+      "safety_and_common_mistakes": "أبقِ الصدر مرفوعاً وتجنب الانحناء للأمام."
+    },
+    {
+      "id": "ex_cardio_jumping_jacks",
+      "name_ar": "قفز الجاك",
+      "name_en": "Jumping Jacks",
+      "short_description": "تمرين كارديو كلاسيكي لرفع معدل ضربات القلب بسرعة.",
+      "primary_muscle": "اللياقة والتحمل",
+      "secondary_muscles": [
+        "السمانة",
+        "الأكتاف"
+      ],
+      "difficulty": "متوسط",
+      "exercise_type": "لياقة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "قف والقدمان مضمومتان والذراعان بجانبك.",
+        "اقفز مع مباعدة القدمين ورفع الذراعين فوق الرأس.",
+        "اقفز للعودة لوضع البداية واهبط بخفة على مشط القدم."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 35,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_cardio_step_jacks",
+      "safety_and_common_mistakes": "اهبط برفق على مقدمة القدم واستبدله بخطوة الجاك عند أي ألم ركبة."
+    },
+    {
+      "id": "ex_cardio_high_knees",
+      "name_ar": "رفع الركبتين العالي في المكان",
+      "name_en": "High Knees",
+      "short_description": "تمرين لياقة عالي الشدة لحرق السعرات وتقوية مثنيات الورك.",
+      "primary_muscle": "اللياقة والتحمل",
+      "secondary_muscles": [
+        "البطن",
+        "مثنيات الورك"
+      ],
+      "difficulty": "متقدم",
+      "exercise_type": "لياقة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "اركض في المكان مع رفع الركبتين بالتناوب إلى مستوى الخصر.",
+        "حرّك الذراعين بسرعة وتناغم مع الساقين.",
+        "اهبط بخفة على مشط القدم مع استقامة الجذع."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 40,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_warmup_march_in_place",
+      "safety_and_common_mistakes": "تجنب الميلان للخلف أو الهبوط العنيف على الكعبين."
+    },
+    {
+      "id": "ex_cardio_mountain_climbers",
+      "name_ar": "تسلق الجبل السريع",
+      "name_en": "Mountain Climbers",
+      "short_description": "تمرين كارديو وجذع عالي الكثافة معتمد من ACE Fitness.",
+      "primary_muscle": "اللياقة والتحمل",
+      "secondary_muscles": [
+        "البطن",
+        "الأكتاف",
+        "الفخذين"
+      ],
+      "difficulty": "متقدم",
+      "exercise_type": "لياقة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "اتخذ وضع البلانك المرتفع مع تثبيت اليدين أسفل الكتفين.",
+        "اسحب الركبتين بالتناوب وبسرعة نحو الصدر.",
+        "حافظ على انخفاض الحوض وثبات الكتفين طوال الأداء."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 40,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": "ex_cardio_slow_climbers",
+      "safety_and_common_mistakes": "ثبّت الكتفين فوق المعصمين واستبدله بالتسلق البطيء عند فقدان التوازن."
+    },
+    {
+      "id": "ex_warmup_march_in_place",
+      "name_ar": "المشي النشط في المكان",
+      "name_en": "Active Marching in Place",
+      "short_description": "إحماء تدريجي لرفع حرارة الجسم وتنشيط الدورة الدموية.",
+      "primary_muscle": "الإحماء والتهدئة والمرونة",
+      "secondary_muscles": [
+        "الأرجل",
+        "الأكتاف"
+      ],
+      "difficulty": "مبتدئ",
+      "exercise_type": "إحماء",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "قف باستقامة وابدأ بالمشي في المكان بإيقاع معتدل.",
+        "ارفع الركبتين تدريجياً مع أرجحة الذراعين بنشاط.",
+        "تنفّس بعمق لتهيئة القلب والمفاصل."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 30,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": null,
+      "safety_and_common_mistakes": "تجنب البدء باندفاع عنيف وارفَع الإيقاع تدريجياً."
+    },
+    {
+      "id": "ex_warmup_arm_circles",
+      "name_ar": "دوائر الذراعين والكتفين",
+      "name_en": "Dynamic Arm & Shoulder Circles",
+      "short_description": "تليين مفصل الكتف وتجهيز الجزء العلوي لتمارين الدفع والسحب.",
+      "primary_muscle": "الإحماء والتهدئة والمرونة",
+      "secondary_muscles": [
+        "الظهر العلوي"
+      ],
+      "difficulty": "مبتدئ",
+      "exercise_type": "إحماء",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "قف باستقامة ومد ذراعيك للجانبين بمستوى الكتف.",
+        "ارسم دوائر متوسطة للأمام نصف الوقت ثم للخلف النصف الآخر.",
+        "حافظ على استرخاء الرقبة وثبات الجذع."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 30,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": null,
+      "safety_and_common_mistakes": "تحرك بمدى مريح دون ألم حاد في مفصل الكتف."
+    },
+    {
+      "id": "ex_warmup_hip_torso_circles",
+      "name_ar": "دوائر الورك وتدوير الجذع",
+      "name_en": "Dynamic Hip & Torso Circles",
+      "short_description": "تهيئة مفصل الورك وأسفل الظهر للحركات السفلية والمركبة.",
+      "primary_muscle": "الإحماء والتهدئة والمرونة",
+      "secondary_muscles": [
+        "أسفل الظهر",
+        "الورك"
+      ],
+      "difficulty": "مبتدئ",
+      "exercise_type": "إحماء",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "ضع يديك على خصرك وباعد بين القدمين قليلاً.",
+        "ارسم دوائر سلسة بالورك في اتجاه ثم اعكس الاتجاه في منتصف الوقت.",
+        "أضف تدوير جذع خفيف في آخر الثواني."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 30,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": null,
+      "safety_and_common_mistakes": "تجنب الدوران السريع المفاجئ للعمود الفقري."
+    },
+    {
+      "id": "ex_mob_deep_squat_prying",
+      "name_ar": "فتح الوركين بالقرفصاء العميقة",
+      "name_en": "Deep Squat Prying",
+      "short_description": "تحسين مرونة الورك والكاحل وجودة القرفصاء.",
+      "primary_muscle": "الإحماء والتهدئة والمرونة",
+      "secondary_muscles": [
+        "الكاحل",
+        "الورك",
+        "الظهر"
+      ],
+      "difficulty": "متوسط",
+      "exercise_type": "مرونة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "انزل إلى أعمق قرفصاء مريحة لك مع ثبات الكعبين.",
+        "ضع مرفقيك داخل الركبتين واضغطهما برفق للخارج مع تمايل خفيف.",
+        "تنفّس بعمق وحافظ على استقامة الصدر."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 30,
+      "rest_duration_sec": 30,
+      "video_url": "https://cdn.jsdelivr.net/gh/namnq/workout-free-videos@v2.0.0/media/video/deep-squat-prying.mp4",
+      "video_license": "CC0-1.0",
+      "easier_alternative_id": "ex_legs_bodyweight_squat",
+      "safety_and_common_mistakes": "لا تضغط بقوة مفرطة وتوقف عند أي ألم حاد في الركبة."
+    },
+    {
+      "id": "ex_mob_hip_capsule",
+      "name_ar": "تحريك مفصل الورك الخلفي",
+      "name_en": "Kneeling Posterior Hip Capsule Mobilization",
+      "short_description": "فك تيبس الورك الخلفي والمؤخرة لتحسين استشفاء الجزء السفلي.",
+      "primary_muscle": "الإحماء والتهدئة والمرونة",
+      "secondary_muscles": [
+        "الورك",
+        "المؤخرة"
+      ],
+      "difficulty": "متوسط",
+      "exercise_type": "مرونة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "ارتكز على اليدين والركبتين مع تقاطع بسيط للكاحلين إن أمكن.",
+        "ادفع الورك ببطء للخلف نحو الكعبين مع استقامة الظهر.",
+        "عُد للأمام ببطء وكرر مع تنفس هادئ."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 30,
+      "rest_duration_sec": 30,
+      "video_url": "https://cdn.jsdelivr.net/gh/namnq/workout-free-videos@v2.0.0/media/video/kneeling-posterior-hip-capsule-mobilization.mp4",
+      "video_license": "CC0-1.0",
+      "easier_alternative_id": "ex_cool_cobra_stretch",
+      "safety_and_common_mistakes": "حافظ على استقامة أسفل الظهر دون تقوس مفاجئ."
+    },
+    {
+      "id": "ex_cool_cobra_stretch",
+      "name_ar": "إطالة الكوبرا للبطن والظهر",
+      "name_en": "Cobra Stretch",
+      "short_description": "إطالة مهدئة لعضلات البطن والصدر بعد الجلسة معتمدة من ACE Fitness.",
+      "primary_muscle": "الإحماء والتهدئة والمرونة",
+      "secondary_muscles": [
+        "البطن",
+        "الصدر",
+        "أسفل الظهر"
+      ],
+      "difficulty": "مبتدئ",
+      "exercise_type": "تهدئة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "استلقِ على بطنك وضع اليدين أسفل الكتفين.",
+        "ادفع برفق لرفع الصدر عن الأرض مع إبقاء الحوض ملامساً لها.",
+        "اثبت مع تنفس بطيء وعميق."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 30,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": null,
+      "safety_and_common_mistakes": "أبقِ الحوض على الأرض وتوقف فوراً عند أي ألم بأسفل الظهر."
+    },
+    {
+      "id": "ex_cool_calf_hamstring_stretch",
+      "name_ar": "إطالة السمانة وأوتار الركبة",
+      "name_en": "Standing Calf & Hamstring Stretch",
+      "short_description": "إطالة آمنة بدعم الجدار لتهدئة الأرجل بعد التمرين معتمدة من NHS.",
+      "primary_muscle": "الإحماء والتهدئة والمرونة",
+      "secondary_muscles": [
+        "الكاحل",
+        "أسفل الظهر"
+      ],
+      "difficulty": "مبتدئ",
+      "exercise_type": "تهدئة",
+      "equipment": "لا يحتاج معدات",
+      "steps": [
+        "قف أمام جدار وضع يديك عليه وأرجع ساقاً للخلف مستقيمة مع تثبيت كعبها.",
+        "اثنِ الركبة الأمامية برفق حتى تشعر بإطالة مريحة في السمانة الخلفية.",
+        "بدّل الساق في منتصف الوقت."
+      ],
+      "prep_duration_sec": 30,
+      "work_duration_sec": 30,
+      "rest_duration_sec": 30,
+      "video_url": null,
+      "video_license": null,
+      "easier_alternative_id": null,
+      "safety_and_common_mistakes": "تجنب الارتداد السريع وأبقِ الكعب الخلفي ملامساً للأرض."
+    }
+  ]
+}

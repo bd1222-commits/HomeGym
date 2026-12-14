@@ -1,16 +1,26 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowRight, Crown, Lock, Sparkles } from "lucide-react";
-import { BrandLogo } from "@/components/BrandLogo";
+import { Sparkles } from "lucide-react";
+import { SubscriptionPaywall } from "@/components/SubscriptionPaywall";
 import { WorkoutSessionClient } from "@/components/WorkoutSessionClient";
+import { canAccessWorkoutDay, getSubscriptionAccessState } from "@/lib/subscriptions";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import {
   buildResolvedSessionPlan,
   extractActiveRestrictions,
+  type ResolvedSessionPlan,
 } from "@/lib/training/alternatives";
 import { batchSignTrainingVideos } from "@/lib/training/storage";
+import {
+  cleanVideoUrl,
+  getV2EasierAlternative,
+  getV2ExerciseBySlug,
+  sliceV2SessionDeterministic,
+  toDbExerciseShape,
+  V2_PLAYER_CONFIG,
+} from "@/lib/training/v2";
 import type {
   CooldownRoutineExercise,
   Exercise,
@@ -72,7 +82,7 @@ export default async function WorkoutPage({
     supabase
       .from("profiles")
       .select(
-        "id, is_pro, safety_tags, selected_duration_minutes, active_program_id, track, level"
+        "id, display_name, is_pro, pro_expires_at, pro_plan, trial_started_at, created_at, free_messages_used, safety_tags, selected_duration_minutes, active_program_id, track, level"
       )
       .eq("id", user.id)
       .maybeSingle(),
@@ -86,7 +96,13 @@ export default async function WorkoutPage({
   const profile = profileData as Pick<
     Profile,
     | "id"
+    | "display_name"
     | "is_pro"
+    | "pro_expires_at"
+    | "pro_plan"
+    | "trial_started_at"
+    | "created_at"
+    | "free_messages_used"
     | "safety_tags"
     | "selected_duration_minutes"
     | "active_program_id"
@@ -94,44 +110,29 @@ export default async function WorkoutPage({
     | "level"
   > | null;
 
-  const canAccess = workout.is_free || Boolean(profile?.is_pro);
+  const accessState = getSubscriptionAccessState(profile);
+  const canAccess = canAccessWorkoutDay(accessState, workout.day_number);
 
   if (!canAccess) {
+    const paywallTitle = accessState.isLocked
+      ? accessState.status === "pro_expired"
+        ? "انتهى اشتراك HomeGym PRO"
+        : "انتهت فترة التجربة المجانية (24 ساعة)"
+      : `اليوم ${workout.day_number} متاح لمشتركي HomeGym PRO`;
+
+    const paywallDescription = accessState.isLocked
+      ? `انتهت فترة التجربة المجانية ليوم واحد. اختر إحدى باقات Pro لفتح «${workout.title}» وجميع تمارين الخطة كاملة عبر SpaceRemit.`
+      : `خلال التجربة المجانية يتاح لك تمرين اليوم الأول الكامل فقط. اشترك في HomeGym PRO لفتح «${workout.title}» وبقية خطة الـ 30 يوماً كاملة.`;
+
     return (
-      <main className="flex min-h-dvh flex-col items-center justify-center bg-[#0E1117] px-5 py-8 text-[#FFFFFF]">
-        <div className="mb-8">
-          <BrandLogo href="/dashboard" compact />
-        </div>
-        <div className="w-full max-w-md space-y-5 rounded-3xl border border-white/10 bg-[#1A1F29] p-6 text-center">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#0E1117] text-[#C8FF00]">
-            <Lock className="h-8 w-8" />
-          </div>
-          <div className="space-y-2">
-            <h1 className="font-heading text-xl font-extrabold text-white">
-              تمرين مخصص لمشتركي HomeGym PRO
-            </h1>
-            <p className="text-sm leading-relaxed text-[#9CA3AF]">
-              «{workout.title}» متاح ضمن خطة PRO الكاملة للـ 30 يوماً. قم بالترقية
-              لفتح جميع الأيام والتمارين.
-            </p>
-          </div>
-          <div className="space-y-2.5">
-            <Link
-              href="/pricing"
-              className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-[#C8FF00] px-5 py-3 text-sm font-bold text-[#0E1117]"
-            >
-              <Crown className="h-4 w-4" />
-              <span>افتح خطة الـ 30 يوماً مع PRO</span>
-            </Link>
-            <Link
-              href="/dashboard"
-              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl border border-white/15 bg-[#0E1117] px-5 py-2.5 text-xs font-semibold text-white"
-            >
-              <ArrowRight className="h-4 w-4" />
-              <span>العودة إلى لوحة اليوم</span>
-            </Link>
-          </div>
-        </div>
+      <main className="min-h-dvh bg-[#0E1117] text-[#FFFFFF]">
+        <SubscriptionPaywall
+          userId={user.id}
+          userEmail={user.email ?? null}
+          userName={profile?.display_name ?? null}
+          title={paywallTitle}
+          description={paywallDescription}
+        />
       </main>
     );
   }
@@ -270,13 +271,18 @@ export default async function WorkoutPage({
 
   const allExercises = (allExercisesData ?? []) as Exercise[];
   const exerciseById = new Map<string, Exercise>();
+  const exerciseBySlug = new Map<string, Exercise>();
   for (const ex of allExercises) {
     exerciseById.set(ex.id, ex);
+    if (ex.slug) exerciseBySlug.set(ex.slug, ex);
   }
   const legacyExercises = (legacyExercisesData ?? []) as Exercise[];
   for (const lex of legacyExercises) {
     if (!exerciseById.has(lex.id)) {
       exerciseById.set(lex.id, lex);
+    }
+    if (lex.slug && !exerciseBySlug.has(lex.slug)) {
+      exerciseBySlug.set(lex.slug, lex);
     }
   }
 
@@ -292,6 +298,30 @@ export default async function WorkoutPage({
     approvedPaths,
     7200
   );
+
+  const resolveVideoForExercise = (ex: Exercise): string | null => {
+    if (ex.video_storage_path && ex.video_status === "approved") {
+      const signed = signedVideoMap.get(ex.video_storage_path);
+      if (signed) return signed;
+    }
+    return cleanVideoUrl(ex.media_url);
+  };
+
+  const resolveBySlug = (slug: string): Exercise | null => {
+    const sbRow = exerciseBySlug.get(slug) ?? null;
+    const v2Ex = getV2ExerciseBySlug(slug);
+    if (v2Ex) return toDbExerciseShape(v2Ex, sbRow);
+    return sbRow;
+  };
+
+  const resolveEasierAlt = (
+    slug: string
+  ): { altEx: Exercise | null; altVideoUrl: string | null } => {
+    const v2Alt = getV2EasierAlternative(slug);
+    if (!v2Alt) return { altEx: null, altVideoUrl: null };
+    const altDb = toDbExerciseShape(v2Alt, exerciseBySlug.get(v2Alt.id) ?? null);
+    return { altEx: altDb, altVideoUrl: resolveVideoForExercise(altDb) };
+  };
 
   const settings = (settingsData ?? null) as TrainingSettings | null;
   const workoutConfigs = (workoutExercisesData ?? []) as WorkoutExerciseConfig[];
@@ -316,25 +346,132 @@ export default async function WorkoutPage({
 
   const durations: TrainingDuration[] = [15, 30, 45];
   const plansByDuration = Object.fromEntries(
-    durations.map((dur) => [
-      dur,
-      buildResolvedSessionPlan({
-        durationMinutes: dur,
-        activeRestrictions,
-        settings,
-        warmupItems,
-        cooldownItems,
-        workoutConfigs,
-        legacyExercises,
-        alternatives,
-        exerciseById,
-        skipWarmup: Boolean(workout.skip_warmup),
-        skipCooldown: Boolean(workout.skip_cooldown),
-        allowSkipOverride: Boolean(workout.allow_skip_override),
-        signedVideoMap,
-      }),
-    ])
-  ) as Record<TrainingDuration, ReturnType<typeof buildResolvedSessionPlan>>;
+    durations.map((dur): [TrainingDuration, ResolvedSessionPlan] => {
+      const v2Slice = sliceV2SessionDeterministic(
+        workout.track,
+        workout.level,
+        workout.day_number,
+        dur
+      );
+
+      if (v2Slice && !v2Slice.isRestDay) {
+        const warmupSteps = v2Slice.warmupSlugs
+          .map((slug, idx) => {
+            const ex = resolveBySlug(slug);
+            if (!ex) return null;
+            const { altEx, altVideoUrl } = resolveEasierAlt(slug);
+            return {
+              id: `v2-wu-${dur}-${idx}-${slug}`,
+              exercise: ex,
+              prepSeconds: v2Slice.prepSeconds,
+              durationSeconds: V2_PLAYER_CONFIG.warmup_fixed_work_sec,
+              substitutedFromName: null,
+              signedVideoUrl: resolveVideoForExercise(ex),
+              easierAlternativeExercise: altEx,
+              easierAlternativeVideoUrl: altVideoUrl,
+            };
+          })
+          .filter((s): s is NonNullable<typeof s> => s !== null);
+
+        const mainExercises = v2Slice.mainSlugs
+          .map((slug, idx) => {
+            const ex = resolveBySlug(slug);
+            if (!ex) return null;
+            const { altEx, altVideoUrl } = resolveEasierAlt(slug);
+            return {
+              configId: `v2-main-${dur}-${idx}-${slug}`,
+              originalExercise: ex,
+              exercise: ex,
+              sets: v2Slice.mainRounds,
+              reps: null,
+              prepSeconds: v2Slice.prepSeconds,
+              workSeconds: v2Slice.workSeconds,
+              restBetweenSets: v2Slice.restSeconds,
+              restAfterExercise: v2Slice.restSeconds,
+              substitutedFromName: null,
+              substitutionReason: null,
+              changeType: null,
+              excluded: false,
+              excludedReason: null,
+              signedVideoUrl: resolveVideoForExercise(ex),
+              easierAlternativeExercise: altEx,
+              easierAlternativeVideoUrl: altVideoUrl,
+            };
+          })
+          .filter((s): s is NonNullable<typeof s> => s !== null);
+
+        const cooldownSteps = v2Slice.cooldownSlugs
+          .map((slug, idx) => {
+            const ex = resolveBySlug(slug);
+            if (!ex) return null;
+            const { altEx, altVideoUrl } = resolveEasierAlt(slug);
+            return {
+              id: `v2-cd-${dur}-${idx}-${slug}`,
+              exercise: ex,
+              prepSeconds: v2Slice.prepSeconds,
+              durationSeconds: V2_PLAYER_CONFIG.cooldown_fixed_work_sec,
+              substitutedFromName: null,
+              signedVideoUrl: resolveVideoForExercise(ex),
+              easierAlternativeExercise: altEx,
+              easierAlternativeVideoUrl: altVideoUrl,
+            };
+          })
+          .filter((s): s is NonNullable<typeof s> => s !== null);
+
+        const warmupTotalSeconds = warmupSteps.reduce(
+          (sum, s) => sum + s.durationSeconds,
+          0
+        );
+        const cooldownTotalSeconds = cooldownSteps.reduce(
+          (sum, s) => sum + s.durationSeconds,
+          0
+        );
+
+        return [
+          dur,
+          {
+            durationMinutes: dur,
+            activeRestrictions,
+            warmupSkipped: warmupSteps.length === 0,
+            cooldownSkipped: cooldownSteps.length === 0,
+            isActiveRecovery: v2Slice.isActiveRecovery,
+            circuitRounds: v2Slice.mainRounds,
+            warmupSteps,
+            warmupTotalSeconds,
+            mainExercises,
+            excludedExercises: [],
+            cooldownSteps,
+            cooldownTotalSeconds,
+            mainEstimatedSeconds:
+              v2Slice.totalExpectedSeconds -
+              warmupTotalSeconds -
+              cooldownTotalSeconds,
+            totalEstimatedSeconds: v2Slice.totalExpectedSeconds,
+            needsAdminReview: false,
+          },
+        ];
+      }
+
+      return [
+        dur,
+        buildResolvedSessionPlan({
+          durationMinutes: dur,
+          activeRestrictions,
+          settings,
+          warmupItems,
+          cooldownItems,
+          workoutConfigs,
+          legacyExercises,
+          alternatives,
+          exerciseById,
+          skipWarmup: Boolean(workout.skip_warmup),
+          skipCooldown: Boolean(workout.skip_cooldown),
+          allowSkipOverride: Boolean(workout.allow_skip_override),
+          signedVideoMap,
+        }),
+      ];
+    })
+  ) as Record<TrainingDuration, ResolvedSessionPlan>;
 
   const hasAnyContent = durations.some(
     (d) =>

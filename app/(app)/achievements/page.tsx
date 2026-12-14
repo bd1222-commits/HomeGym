@@ -4,6 +4,8 @@ import {
   AchievementsClient,
   type MergedAchievement,
 } from "@/components/AchievementsClient";
+import { SubscriptionPaywall } from "@/components/SubscriptionPaywall";
+import { getServerSubscriptionAccess } from "@/lib/subscriptions-server";
 import { createClient } from "@/lib/supabase/server";
 import type { Achievement, UserAchievement } from "@/types/database";
 
@@ -20,6 +22,20 @@ export default async function AchievementsPage() {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/auth");
+
+  const { access, displayName } = await getServerSubscriptionAccess(
+    supabase,
+    user.id
+  );
+  if (access.isLocked) {
+    return (
+      <SubscriptionPaywall
+        userId={user.id}
+        userEmail={user.email ?? null}
+        userName={displayName}
+      />
+    );
+  }
 
   // Sync any newly eligible achievements strictly server-side before displaying
   await supabase.rpc("sync_my_achievements");

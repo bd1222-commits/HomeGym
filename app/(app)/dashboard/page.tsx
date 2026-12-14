@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { BrandLogo } from "@/components/BrandLogo";
 import { DashboardView } from "@/components/DashboardView";
 import { getPublishedCmsSettings } from "@/lib/cms";
+import { getSubscriptionAccessState } from "@/lib/subscriptions";
 import { createClient } from "@/lib/supabase/server";
 import type {
   Profile,
@@ -99,10 +101,12 @@ export default async function DashboardPage() {
 
   const showAdminPortalButton =
     (user.email ?? "").trim().toLowerCase() === "bdallhdkyk22@gmail.com";
+  const accessState = getSubscriptionAccessState(profile);
 
   return (
     <DashboardView
       profile={profile}
+      accessState={accessState}
       fallbackDisplayName={fallbackDisplayName}
       workouts={(workoutsData ?? []) as Workout[]}
       activeProgram={activeProgram}

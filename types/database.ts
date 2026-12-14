@@ -168,6 +168,10 @@ export interface Profile {
   total_workouts: number;
   xp: number;
   is_pro: boolean;
+  pro_expires_at?: string | null;
+  pro_plan?: SubscriptionPlanType | null;
+  trial_started_at?: string | null;
+  free_messages_used?: number;
   is_admin: boolean;
   admin_role?: AdminRole | null;
   is_banned?: boolean;
@@ -211,11 +215,14 @@ export interface ExerciseAlternative {
 
 export interface Exercise {
   id: string;
+  slug?: string | null;
   workout_id: string | null;
   name_ar: string;
   name_en?: string | null;
+  short_description?: string | null;
   category?: ExerciseCategory;
   media_url: string | null;
+  prep_duration_sec?: number;
   work_seconds: number;
   rest_seconds: number;
   order_index: number;
@@ -234,6 +241,8 @@ export interface Exercise {
   restricted_joints?: RestrictionType[];
   regression_exercise_id?: string | null;
   progression_exercise_id?: string | null;
+  easier_alternative_id?: string | null;
+  video_license?: string | null;
   default_sets?: number;
   default_reps?: number | null;
   default_duration_seconds?: number | null;

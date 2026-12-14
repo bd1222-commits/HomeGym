@@ -37,13 +37,37 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
+      { url: "/favicon.ico", sizes: "48x48" },
       { url: "/icons/icon-192x192.png", sizes: "192x192", type: "image/png" },
       { url: "/icons/icon-512x512.png", sizes: "512x512", type: "image/png" },
-      { url: "/icons/icon.svg", type: "image/svg+xml" },
     ],
+    shortcut: "/favicon.ico",
     apple: [
       { url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
     ],
+  },
+  openGraph: {
+    type: "website",
+    locale: "ar_SA",
+    siteName: "Home Gym",
+    title: "Home Gym | جيمك المنزلي بدون معدات",
+    description:
+      "جيمك المنزلي بدون معدات — 15 دقيقة يومياً لبناء العضلات أو التخسيس بخطة مخصصة لمستواك وأمان مفاصلك.",
+    images: [
+      {
+        url: "/images/homegym-logo.jpg",
+        width: 1024,
+        height: 1024,
+        alt: "Home Gym",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Home Gym | جيمك المنزلي بدون معدات",
+    description:
+      "جيمك المنزلي بدون معدات — 15 دقيقة يومياً لبناء العضلات أو التخسيس بخطة مخصصة لمستواك وأمان مفاصلك.",
+    images: ["/images/homegym-logo.jpg"],
   },
   other: {
     "spaceremit-verification":

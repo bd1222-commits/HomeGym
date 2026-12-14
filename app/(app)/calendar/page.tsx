@@ -4,6 +4,8 @@ import {
   WorkoutCalendarClient,
   type CalendarWorkoutLog,
 } from "@/components/WorkoutCalendarClient";
+import { SubscriptionPaywall } from "@/components/SubscriptionPaywall";
+import { getServerSubscriptionAccess } from "@/lib/subscriptions-server";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +21,20 @@ export default async function CalendarPage() {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/auth");
+
+  const { access, displayName } = await getServerSubscriptionAccess(
+    supabase,
+    user.id
+  );
+  if (access.isLocked) {
+    return (
+      <SubscriptionPaywall
+        userId={user.id}
+        userEmail={user.email ?? null}
+        userName={displayName}
+      />
+    );
+  }
 
   const [{ data: logRows }, { data: profileRow }] = await Promise.all([
     supabase

@@ -13,6 +13,7 @@ import {
   Send,
 } from "lucide-react";
 import { getRankInfo } from "@/lib/ranks";
+import { FREE_MESSAGES_LIMIT } from "@/lib/subscriptions";
 import { createClient } from "@/lib/supabase/client";
 import type {
   ChatAuthor,
@@ -27,7 +28,7 @@ interface ChatRoomViewProps {
   currentUserAuthor: ChatAuthor;
   isPro: boolean;
   initialMessages: ChatMessage[];
-  initialTodayCount: number;
+  initialFreeMessagesUsed: number;
   roomSettings?: ChatRoomSetting[];
   activeBan?: Pick<
     UserBan,
@@ -41,7 +42,6 @@ const ROOM_TABS: Array<{ id: ChatRoom; label: string; proOnly: boolean }> = [
   { id: "fat_loss", label: "التخسيس", proOnly: true },
 ];
 
-const FREE_DAILY_LIMIT = 2;
 const MAX_CHARS = 300;
 const COOLDOWN_SECONDS = 3;
 const REPORTED_STORAGE_KEY = "homegym_reported_messages_v1";
@@ -85,7 +85,7 @@ export function ChatRoomView({
   currentUserAuthor,
   isPro,
   initialMessages,
-  initialTodayCount,
+  initialFreeMessagesUsed,
   roomSettings = [],
   activeBan = null,
 }: ChatRoomViewProps) {
@@ -95,7 +95,7 @@ export function ChatRoomView({
   const [content, setContent] = useState("");
   const [sending, setSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [todayCount, setTodayCount] = useState(initialTodayCount);
+  const [freeMessagesUsed, setFreeMessagesUsed] = useState(initialFreeMessagesUsed);
   const [cooldown, setCooldown] = useState(0);
   const [reportedIds, setReportedIds] = useState<Record<string, boolean>>(() => {
     if (typeof window === "undefined") return {};
@@ -128,10 +128,6 @@ export function ChatRoomView({
   const isRoomDisabled = currentRoomConfig?.is_enabled === false;
   const isRoomPaused = currentRoomConfig?.is_paused === true;
   const isRoomReadOnly = currentRoomConfig?.read_only === true;
-  const effectiveDailyLimit =
-    currentRoomConfig && activeRoom === "general"
-      ? currentRoomConfig.free_daily_limit
-      : FREE_DAILY_LIMIT;
 
   const isRoomLocked = useMemo(() => {
     if (isRoomDisabled) return true;
@@ -269,7 +265,10 @@ export function ChatRoomView({
     };
   }, [activeRoom, isRoomLocked]);
 
-  const remainingFreeMessages = Math.max(0, effectiveDailyLimit - todayCount);
+  const remainingFreeMessages = Math.max(
+    0,
+    FREE_MESSAGES_LIMIT - freeMessagesUsed
+  );
   const reachedFreeLimit = !isPro && remainingFreeMessages === 0;
   const cannotWriteReason = activeBan
     ? `تم تقييد المشاركة في الدردشة (${activeBan.reason}).`
@@ -302,46 +301,36 @@ export function ChatRoomView({
     setErrorMsg(null);
 
     try {
-      const supabase = createClient();
-
-      // Re-verify daily count for free users before insert
-      if (!isPro) {
-        const startOfDay = `${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`;
-        const { count } = await supabase
-          .from("chat_messages")
-          .select("id", { count: "exact", head: true })
-          .eq("user_id", currentUserId)
-          .gte("created_at", startOfDay);
-
-        const actualCount = count ?? todayCount;
-        setTodayCount(actualCount);
-        if (actualCount >= effectiveDailyLimit) {
-          setErrorMsg(
-            `بلغت الحد اليومي للخطة المجانية (${effectiveDailyLimit} رسائل يومياً). قم بالترقية لإرسال بلا حدود.`
-          );
-          setSending(false);
-          return;
-        }
-      }
-
-      const { data, error } = await supabase
-        .from("chat_messages")
-        .insert({
-          user_id: currentUserId,
+      const res = await fetch("/api/chat/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
           room: activeRoom,
           content: trimmed,
-        })
-        .select("id, user_id, room, content, is_deleted, created_at")
-        .single();
+        }),
+      });
 
-      if (error || !data) {
-        setErrorMsg("تعذّر إرسال الرسالة. حاول مرة أخرى.");
+      const payload = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        code?: string;
+        free_messages_used?: number;
+        message?: Omit<ChatMessage, "author">;
+      };
+
+      if (!res.ok || !payload.ok || !payload.message) {
+        if (typeof payload.free_messages_used === "number") {
+          setFreeMessagesUsed(payload.free_messages_used);
+        } else if (payload.code === "FREE_LIMIT_REACHED") {
+          setFreeMessagesUsed(FREE_MESSAGES_LIMIT);
+        }
+        setErrorMsg(payload.error || "تعذّر إرسال الرسالة. حاول مرة أخرى.");
         setSending(false);
         return;
       }
 
       const insertedMsg: ChatMessage = {
-        ...(data as Omit<ChatMessage, "author">),
+        ...payload.message,
         author: currentUserAuthor,
       };
 
@@ -351,7 +340,11 @@ export function ChatRoomView({
       });
 
       if (!isPro) {
-        setTodayCount((prev) => prev + 1);
+        setFreeMessagesUsed(
+          typeof payload.free_messages_used === "number"
+            ? payload.free_messages_used
+            : freeMessagesUsed + 1
+        );
       }
 
       setContent("");
@@ -422,14 +415,14 @@ export function ChatRoomView({
           })}
         </div>
 
-        {/* Free User Daily Allowance Pill */}
+        {/* Free User Trial Allowance Pill */}
         {!isPro && !isRoomLocked && (
           <div className="flex items-center justify-between rounded-2xl border border-white/10 bg-[#1A1F29] px-3.5 py-2 text-xs">
             <span className="text-[#9CA3AF]">
-              رسائلك المتبقية اليوم في الغرفة العامة:
+              رسائلك المجانية المتبقية في الغرفة العامة:
             </span>
             <span className="font-numeric font-bold text-[#C8FF00]">
-              {remainingFreeMessages} / {effectiveDailyLimit}
+              {remainingFreeMessages} / {FREE_MESSAGES_LIMIT}
             </span>
           </div>
         )}
@@ -458,7 +451,7 @@ export function ChatRoomView({
               غرفة {ROOM_TABS.find((t) => t.id === activeRoom)?.label} لمشتركي PRO
             </h2>
             <p className="text-xs leading-relaxed text-[#9CA3AF]">
-              بإمكانك التفاعل في الغرفة العامة مجاناً (رسالتين يومياً)، أو الترقية
+              بإمكانك إرسال حتى {FREE_MESSAGES_LIMIT} رسائل في الغرفة العامة خلال يوم التجربة المجاني، أو الترقية
               إلى <strong className="text-white">HomeGym PRO</strong> لفتح غرف
               العضلات والتخسيس والرسائل غير المحدودة.
             </p>
@@ -571,16 +564,20 @@ export function ChatRoomView({
                 {cannotWriteReason}
               </div>
             ) : reachedFreeLimit ? (
-              <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#C8FF00]/30 bg-[#1A1F29] p-3.5 text-xs">
-                <span className="text-[#9CA3AF]">
-                  انتهت رسائلك المجانية اليوم ({effectiveDailyLimit}/
-                  {effectiveDailyLimit}).
-                </span>
+              <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#C8FF00]/40 bg-[#1A1F29] p-3.5 text-xs">
+                <div className="space-y-0.5">
+                  <p className="font-bold text-white">
+                    استنفدت رسائلك المجانية الـ {FREE_MESSAGES_LIMIT}
+                  </p>
+                  <p className="text-[#9CA3AF]">
+                    اشترك في Pro لإرسال رسائل غير محدودة في جميع الغرف.
+                  </p>
+                </div>
                 <Link
                   href="/pricing"
-                  className="shrink-0 rounded-xl bg-[#C8FF00] px-3 py-2 font-bold text-[#0E1117]"
+                  className="shrink-0 rounded-xl bg-[#C8FF00] px-3.5 py-2 font-bold text-[#0E1117]"
                 >
-                  افتح PRO
+                  ترقية إلى PRO
                 </Link>
               </div>
             ) : (

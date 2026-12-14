@@ -23,6 +23,7 @@ export interface ResolvedExerciseItem {
   exercise: Exercise;
   sets: number;
   reps: number | null;
+  prepSeconds?: number;
   workSeconds: number;
   restBetweenSets: number;
   restAfterExercise: number;
@@ -32,14 +33,19 @@ export interface ResolvedExerciseItem {
   excluded: boolean;
   excludedReason: string | null;
   signedVideoUrl?: string | null;
+  easierAlternativeExercise?: Exercise | null;
+  easierAlternativeVideoUrl?: string | null;
 }
 
 export interface ResolvedRoutineStep {
   id: string;
   exercise: Exercise;
+  prepSeconds?: number;
   durationSeconds: number;
   substitutedFromName: string | null;
   signedVideoUrl?: string | null;
+  easierAlternativeExercise?: Exercise | null;
+  easierAlternativeVideoUrl?: string | null;
 }
 
 export interface ResolvedSessionPlan {
@@ -47,6 +53,8 @@ export interface ResolvedSessionPlan {
   activeRestrictions: RestrictionType[];
   warmupSkipped: boolean;
   cooldownSkipped: boolean;
+  isActiveRecovery?: boolean;
+  circuitRounds?: number;
   warmupSteps: ResolvedRoutineStep[];
   warmupTotalSeconds: number;
   mainExercises: ResolvedExerciseItem[];

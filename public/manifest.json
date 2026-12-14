@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "HomeGym | جيمك المنزلي بدون معدات",
-  "short_name": "HomeGym",
+  "name": "Home Gym | جيمك المنزلي بدون معدات",
+  "short_name": "Home Gym",
   "description": "جيمك المنزلي بدون معدات — 15 دقيقة يومياً لبناء العضلات أو التخسيس من منزلك.",
   "start_url": "/",
   "scope": "/",
@@ -26,9 +26,9 @@
       "purpose": "any maskable"
     },
     {
-      "src": "/icons/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/icons/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
       "purpose": "any"
     }
   ]

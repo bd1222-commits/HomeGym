@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { MessageSquare } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { ChatRoomView } from "@/components/ChatRoomView";
+import { SubscriptionPaywall } from "@/components/SubscriptionPaywall";
+import { getSubscriptionAccessState } from "@/lib/subscriptions";
 import { createClient } from "@/lib/supabase/server";
 import type {
   ChatAuthor,
@@ -46,18 +48,17 @@ export default async function ChatPage() {
     redirect("/auth");
   }
 
-  const startOfDay = `${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`;
-
   const [
     { data: profileData },
     { data: messagesData },
-    { count: todayCount },
     { data: roomSettingsRows },
     { data: activeBansRows },
   ] = await Promise.all([
     supabase
       .from("profiles")
-      .select("id, display_name, is_pro, xp")
+      .select(
+        "id, display_name, is_pro, pro_expires_at, pro_plan, trial_started_at, created_at, free_messages_used, xp"
+      )
       .eq("id", user.id)
       .maybeSingle(),
     supabase
@@ -69,11 +70,6 @@ export default async function ChatPage() {
       .eq("is_deleted", false)
       .order("created_at", { ascending: false })
       .limit(50),
-    supabase
-      .from("chat_messages")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", user.id)
-      .gte("created_at", startOfDay),
     supabase.from("chat_room_settings").select("*"),
     supabase
       .from("user_bans")
@@ -88,13 +84,44 @@ export default async function ChatPage() {
 
   const profile = (profileData as Pick<
     Profile,
-    "id" | "display_name" | "is_pro" | "xp"
+    | "id"
+    | "display_name"
+    | "is_pro"
+    | "pro_expires_at"
+    | "pro_plan"
+    | "trial_started_at"
+    | "created_at"
+    | "free_messages_used"
+    | "xp"
   > | null) ?? {
     id: user.id,
     display_name: user.email?.split("@")[0] ?? "بطل HomeGym",
     is_pro: false,
+    pro_expires_at: null,
+    pro_plan: null,
+    trial_started_at: user.created_at ?? new Date().toISOString(),
+    created_at: user.created_at ?? new Date().toISOString(),
+    free_messages_used: 0,
     xp: 0,
   };
+
+  const accessState = getSubscriptionAccessState(profile);
+
+  if (accessState.isLocked) {
+    return (
+      <SubscriptionPaywall
+        userId={user.id}
+        userEmail={user.email ?? null}
+        userName={profile.display_name}
+        title={
+          accessState.status === "pro_expired"
+            ? "انتهى اشتراك HomeGym PRO"
+            : "انتهت فترة التجربة المجانية (24 ساعة)"
+        }
+        description="بعد انتهاء اليوم التجريبي المجاني يتطلب استخدام المجتمع وغرف الدردشة اشتراك Pro نشطاً. اختر باقتك الآن وواصل التحدي."
+      />
+    );
+  }
 
   const initialMessages: ChatMessage[] = ((messagesData ?? []) as RawInitialMessage[])
     .map((row) => ({
@@ -132,12 +159,12 @@ export default async function ChatPage() {
         currentUserAuthor={{
           id: profile.id,
           display_name: profile.display_name,
-          is_pro: profile.is_pro,
+          is_pro: accessState.hasActivePro,
           xp: profile.xp,
         }}
-        isPro={profile.is_pro}
+        isPro={accessState.hasActivePro}
         initialMessages={initialMessages}
-        initialTodayCount={todayCount ?? 0}
+        initialFreeMessagesUsed={accessState.freeMessagesUsed}
         roomSettings={(roomSettingsRows ?? []) as ChatRoomSetting[]}
         activeBan={activeBan ?? null}
       />

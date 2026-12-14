@@ -314,9 +314,9 @@ export const DEFAULT_CMS_CONTENT: CmsContent = {
     discount_text: "",
   },
   pricingDisplay: {
-    monthly: { price: "39 ر.س", daily: "1.30 ر.س / يوم" },
-    quarterly: { price: "89 ر.س", daily: "0.99 ر.س / يوم", savings: "وفر 24%" },
-    yearly: { price: "249 ر.س", daily: "0.68 ر.س / يوم", savings: "وفر 47%" },
+    monthly: { price: "$7.99", daily: "$0.27 / يوم" },
+    quarterly: { price: "$18.99", daily: "$0.21 / يوم", savings: "وفر 21%" },
+    yearly: { price: "$49.99", daily: "$0.14 / يوم", savings: "وفر 48%" },
   },
   faqItems: [
     {

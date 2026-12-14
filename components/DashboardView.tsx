@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  Award,
+  AlertTriangle,
+  ArrowLeft,
   Calendar,
   CalendarRange,
   Check,
@@ -14,11 +15,11 @@ import {
   Flame,
   Loader2,
   Lock,
+  MessageSquare,
   Play,
   Shield,
   ShieldCheck,
   Sparkles,
-  Trophy,
   Zap,
 } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
@@ -29,6 +30,15 @@ import {
   TRACK_SHORT_LABELS,
 } from "@/lib/onboarding";
 import { getRankInfo } from "@/lib/ranks";
+import {
+  canAccessWorkoutDay,
+  formatArabicDaysRemaining,
+  formatArabicHoursRemaining,
+  FREE_MESSAGES_LIMIT,
+  getProPlanById,
+  getSubscriptionAccessState,
+  type SubscriptionAccessState,
+} from "@/lib/subscriptions";
 import { createClient } from "@/lib/supabase/client";
 import type {
   Profile,
@@ -43,6 +53,7 @@ import type {
 
 interface DashboardViewProps {
   profile: Profile;
+  accessState?: SubscriptionAccessState;
   fallbackDisplayName: string;
   workouts: Workout[];
   activeProgram?: Program | null;
@@ -77,6 +88,7 @@ function findTodayWorkout(workouts: Workout[], currentDay: number): Workout | nu
 
 export function DashboardView({
   profile,
+  accessState: propAccessState,
   fallbackDisplayName,
   workouts,
   activeProgram,
@@ -86,6 +98,11 @@ export function DashboardView({
   welcomeMessage,
   showAdminPortalButton = false,
 }: DashboardViewProps) {
+  const accessState = useMemo(
+    () => propAccessState ?? getSubscriptionAccessState(profile),
+    [propAccessState, profile]
+  );
+  const proPlanMeta = getProPlanById(accessState.proPlan);
   const router = useRouter();
   const [activeTrack, setActiveTrack] = useState<Track>(profile.track ?? "muscle");
   const [selectedDuration, setSelectedDuration] = useState<TrainingDuration>(
@@ -113,15 +130,31 @@ export function DashboardView({
     );
   }, [activeProgram, activeProgramDays, effectiveProgramDayNumber]);
 
-  const isRestDayToday = Boolean(activeProgramDay?.is_rest_day);
+  const activeLevel = profile.level ?? "beginner";
 
-  const trackWorkouts = useMemo(
-    () =>
-      workouts
-        .filter((w) => w.track === activeTrack)
-        .sort((a, b) => a.day_number - b.day_number),
-    [workouts, activeTrack]
+  const isRestDayToday = Boolean(
+    activeProgramDay?.is_rest_day ?? (todayWorkoutPreviewIsRest())
   );
+
+  function todayWorkoutPreviewIsRest() {
+    const exact = workouts.find(
+      (w) =>
+        w.track === activeTrack &&
+        w.level === activeLevel &&
+        w.day_number === currentDay
+    );
+    return exact?.workout_type === "rest";
+  }
+
+  const trackWorkouts = useMemo(() => {
+    const exactLevel = workouts
+      .filter((w) => w.track === activeTrack && w.level === activeLevel)
+      .sort((a, b) => a.day_number - b.day_number);
+    if (exactLevel.length > 0) return exactLevel;
+    return workouts
+      .filter((w) => w.track === activeTrack)
+      .sort((a, b) => a.day_number - b.day_number);
+  }, [workouts, activeTrack, activeLevel]);
 
   const todayWorkout = useMemo(() => {
     if (activeProgramDay && !activeProgramDay.is_rest_day && activeProgramDay.workout_id) {
@@ -169,9 +202,23 @@ export function DashboardView({
 
     try {
       const supabase = createClient();
+      const { data: matchedProgram } = await supabase
+        .from("programs")
+        .select("id")
+        .eq("track", nextTrack)
+        .eq("level", activeLevel)
+        .eq("is_published", true)
+        .limit(1)
+        .maybeSingle();
+
+      const updateFields: Record<string, unknown> = { track: nextTrack };
+      if (matchedProgram?.id) {
+        updateFields.active_program_id = matchedProgram.id;
+      }
+
       const { error } = await supabase
         .from("profiles")
-        .update({ track: nextTrack })
+        .update(updateFields)
         .eq("id", profile.id);
 
       if (error) {
@@ -189,7 +236,7 @@ export function DashboardView({
   };
 
   const todayUnlocked = todayWorkout
-    ? todayWorkout.is_free || profile.is_pro
+    ? canAccessWorkoutDay(accessState, todayWorkout.day_number)
     : false;
   const completedCount = Math.min(30, Math.max(0, currentDay - 1));
 
@@ -209,7 +256,7 @@ export function DashboardView({
             </Link>
           )}
           <NotificationBell userId={profile.id} />
-          {profile.is_pro ? (
+          {accessState.hasActivePro ? (
             <span className="inline-flex items-center gap-1 rounded-xl bg-[#C8FF00] px-3 py-1.5 text-xs font-bold text-[#0E1117]">
               <Crown className="h-3.5 w-3.5" />
               <span>مشترك PRO</span>
@@ -225,6 +272,93 @@ export function DashboardView({
           )}
         </div>
       </header>
+
+      {/* Subscription / Trial Status Card */}
+      {accessState.hasActivePro ? (
+        <section className="flex items-center justify-between gap-3 rounded-2xl border border-[#C8FF00]/35 bg-[#C8FF00]/10 px-4 py-3">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#C8FF00] text-[#0E1117]">
+              <Crown className="h-4 w-4" />
+            </span>
+            <div className="space-y-0.5">
+              <p className="font-heading text-xs font-extrabold text-white sm:text-sm">
+                اشتراك Pro نشط
+                {accessState.proDaysRemaining !== null
+                  ? ` • متبقي ${formatArabicDaysRemaining(accessState.proDaysRemaining)}`
+                  : ""}
+              </p>
+              <p className="text-[11px] text-[#9CA3AF]">
+                {proPlanMeta ? `${proPlanMeta.nameAr} • ` : ""}
+                {accessState.proExpiresAt
+                  ? `ينتهي في ${new Intl.DateTimeFormat("ar-SA", {
+                      year: "numeric",
+                      month: "short",
+                      day: "numeric",
+                    }).format(new Date(accessState.proExpiresAt))}`
+                  : "جميع البرامج والتمارين والغرف مفتوحة"}
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/pricing"
+            className="shrink-0 rounded-xl border border-[#C8FF00]/40 bg-[#0E1117] px-3 py-1.5 text-[11px] font-bold text-[#C8FF00] hover:bg-[#C8FF00] hover:text-[#0E1117]"
+          >
+            تمديد
+          </Link>
+        </section>
+      ) : accessState.isTrialActive ? (
+        <section className="space-y-2.5 rounded-2xl border border-[#C8FF00]/30 bg-[#1A1F29] p-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Clock className="h-4 w-4 text-[#C8FF00]" />
+              <span className="font-heading text-xs font-extrabold text-white sm:text-sm">
+                التجربة المجانية نشطة • متبقي{" "}
+                {formatArabicHoursRemaining(accessState.trialHoursRemaining)}
+              </span>
+            </div>
+            <Link
+              href="/pricing"
+              className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#C8FF00] px-3 py-1.5 text-[11px] font-bold text-[#0E1117]"
+            >
+              <Crown className="h-3 w-3" />
+              <span>ترقية إلى Pro</span>
+            </Link>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#9CA3AF]">
+            <span>متاح لك تمرين اليوم الأول الكامل مجاناً.</span>
+            <span className="font-numeric inline-flex items-center gap-1 font-semibold text-white">
+              <MessageSquare className="h-3 w-3 text-[#C8FF00]" />
+              الرسائل المجانية المتبقية: {accessState.freeMessagesRemaining} /{" "}
+              {FREE_MESSAGES_LIMIT}
+            </span>
+          </div>
+        </section>
+      ) : (
+        <section className="space-y-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
+            <div className="space-y-1">
+              <p className="font-heading text-sm font-extrabold text-white">
+                {accessState.status === "pro_expired"
+                  ? "انتهى اشتراك HomeGym PRO"
+                  : "انتهت مدة التجربة المجانية (24 ساعة)"}
+              </p>
+              <p className="text-xs leading-relaxed text-amber-100/90">
+                {accessState.status === "pro_expired"
+                  ? "جدّد اشتراكك الآن لاستعادة الوصول الكامل لجميع خطط التمرين والدردشة."
+                  : "انتهى يوم التجربة المجاني. اشترك في إحدى باقات Pro لفتح خطة الـ 30 يوماً كاملة والمجتمع."}
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/pricing"
+            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#C8FF00] px-4 text-xs font-bold text-[#0E1117]"
+          >
+            <Crown className="h-4 w-4" />
+            <span>اشترك في Pro الآن</span>
+          </Link>
+        </section>
+      )}
 
       {announcementBanner?.enabled && announcementBanner.text && (
         <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#C8FF00]/30 bg-[#C8FF00]/10 px-4 py-2.5 text-xs text-[#C8FF00]">
@@ -369,12 +503,16 @@ export function DashboardView({
             {todayWorkout && (
               <span
                 className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
-                  todayWorkout.is_free
+                  todayUnlocked
                     ? "bg-[#C8FF00]/15 text-[#C8FF00]"
                     : "bg-[#0E1117] text-[#9CA3AF]"
                 }`}
               >
-                {todayWorkout.is_free ? "مجاني" : "PRO"}
+                {accessState.hasActivePro
+                  ? "PRO"
+                  : todayUnlocked
+                    ? "اليوم الأول مجاني"
+                    : "PRO"}
               </span>
             )}
           </div>
@@ -394,13 +532,21 @@ export function DashboardView({
                   "جسمك يبني القوة أثناء الاستشفاء. حافظ على شرب الماء، النوم الجيد، أو مشي خفيف 10 دقائق."}
               </p>
             </div>
-            {todayWorkout && (
+            {todayWorkout && !accessState.isLocked && accessState.hasActivePro ? (
               <Link
                 href={`/workout/${todayWorkout.id}?duration=${selectedDuration}`}
                 className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl border border-white/15 bg-[#0E1117] px-5 py-3 text-xs font-bold text-white"
               >
                 <Play className="h-4 w-4 text-[#C8FF00]" />
                 <span>معاينة تمرين المسار رغم أنه يوم راحة</span>
+              </Link>
+            ) : (
+              <Link
+                href="/pricing"
+                className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl bg-[#C8FF00] px-5 py-3 text-xs font-bold text-[#0E1117]"
+              >
+                <Crown className="h-4 w-4" />
+                <span>افتح خطة الـ 30 يوماً مع PRO</span>
               </Link>
             )}
           </div>
@@ -476,14 +622,16 @@ export function DashboardView({
                     <Lock className="h-4 w-4" />
                   </span>
                   <p className="text-xs leading-relaxed text-[#9CA3AF]">
-                    تمرين اليوم متاح لمشتركي <strong className="text-white">HomeGym PRO</strong>. افتح خطة الـ 30 يوماً بالكامل أو أعد تمرين اليوم الأول المجاني.
+                    {accessState.isLocked
+                      ? "انتهت مدة التجربة المجانية (24 ساعة). اشترك في HomeGym PRO لفتح جميع التمارين ومواصلة خطتك."
+                      : "تمرين اليوم 2 فأكثر متاح لمشتركي HomeGym PRO فقط. افتح خطة الـ 30 يوماً بالكامل الآن."}
                   </p>
                 </div>
                 <Link
                   href="/pricing"
                   className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#C8FF00] px-5 py-3 text-sm font-bold text-[#0E1117] transition-transform active:scale-[0.98]"
                 >
-                  <Lock className="h-4 w-4" />
+                  <Crown className="h-4 w-4" />
                   <span>افتح خطة الـ 30 يوماً مع PRO</span>
                 </Link>
               </div>
@@ -518,9 +666,7 @@ export function DashboardView({
             const dayWorkout = workoutByDay.get(day);
             const isCompleted = day < currentDay;
             const isActive = day === currentDay;
-            const isUnlocked = dayWorkout
-              ? dayWorkout.is_free || profile.is_pro
-              : profile.is_pro;
+            const isUnlocked = canAccessWorkoutDay(accessState, day);
 
             const baseClasses =
               "relative flex min-h-[48px] flex-col items-center justify-center rounded-2xl border text-xs transition-all";
@@ -554,7 +700,7 @@ export function DashboardView({
               return (
                 <Link
                   key={day}
-                  href={`/workout/${dayWorkout.id}`}
+                  href={`/workout/${dayWorkout.id}?duration=${selectedDuration}`}
                   className={`${baseClasses} ${stateClasses}`}
                   title={dayWorkout.title}
                 >
@@ -607,26 +753,49 @@ export function DashboardView({
         </section>
       )}
 
-      <section className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {[
-          { href: "/programs", label: "البرامج", icon: CalendarRange },
-          { href: "/calendar", label: "التقويم", icon: Calendar },
-          { href: "/exercises", label: "التمارين", icon: Dumbbell },
-          { href: "/challenges", label: "التحديات", icon: Trophy },
-          { href: "/achievements", label: "الشارات", icon: Award },
-        ].map((item) => {
-          const Icon = item.icon;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="flex items-center justify-center gap-1.5 rounded-2xl border border-white/10 bg-[#1A1F29] px-2.5 py-3 text-xs font-semibold text-white transition hover:border-[#C8FF00]/50"
-            >
-              <Icon className="h-3.5 w-3.5 text-[#C8FF00]" />
-              <span>{item.label}</span>
-            </Link>
-          );
-        })}
+      {/* Prominent Programs & Calendar Section (No Exercises / No Duplicate Challenges/Badges) */}
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Link
+          href="/programs"
+          prefetch={true}
+          className="group flex items-center justify-between gap-3 rounded-3xl border border-white/10 bg-[#1A1F29] p-5 transition-all duration-150 hover:border-[#C8FF00]/50 hover:bg-[#1A1F29]/90 active:scale-[0.99]"
+        >
+          <div className="flex items-center gap-3.5">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#C8FF00]/15 text-[#C8FF00]">
+              <CalendarRange className="h-6 w-6" />
+            </span>
+            <div className="space-y-0.5">
+              <h3 className="font-heading text-base font-extrabold text-white">
+                البرامج التدريبية
+              </h3>
+              <p className="text-xs leading-relaxed text-[#9CA3AF]">
+                تصفح الخطط الـ 6 (30 يوماً) واختر مستواك
+              </p>
+            </div>
+          </div>
+          <ArrowLeft className="h-4 w-4 shrink-0 text-[#9CA3AF] transition-transform duration-150 group-hover:-translate-x-1 group-hover:text-[#C8FF00]" />
+        </Link>
+
+        <Link
+          href="/calendar"
+          prefetch={true}
+          className="group flex items-center justify-between gap-3 rounded-3xl border border-white/10 bg-[#1A1F29] p-5 transition-all duration-150 hover:border-[#C8FF00]/50 hover:bg-[#1A1F29]/90 active:scale-[0.99]"
+        >
+          <div className="flex items-center gap-3.5">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#C8FF00]/15 text-[#C8FF00]">
+              <Calendar className="h-6 w-6" />
+            </span>
+            <div className="space-y-0.5">
+              <h3 className="font-heading text-base font-extrabold text-white">
+                التقويم التدريبي
+              </h3>
+              <p className="text-xs leading-relaxed text-[#9CA3AF]">
+                تابع سجل جلساتك اليومية وانتظامك الشهري
+              </p>
+            </div>
+          </div>
+          <ArrowLeft className="h-4 w-4 shrink-0 text-[#9CA3AF] transition-transform duration-150 group-hover:-translate-x-1 group-hover:text-[#C8FF00]" />
+        </Link>
       </section>
     </main>
   );

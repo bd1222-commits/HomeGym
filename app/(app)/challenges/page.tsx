@@ -4,6 +4,8 @@ import {
   ChallengesClient,
   type EnrichedChallengeItem,
 } from "@/components/ChallengesClient";
+import { SubscriptionPaywall } from "@/components/SubscriptionPaywall";
+import { getSubscriptionAccessState } from "@/lib/subscriptions";
 import { createClient } from "@/lib/supabase/server";
 import type { Challenge, UserChallenge } from "@/types/database";
 
@@ -34,7 +36,9 @@ export default async function ChallengesPage() {
   ] = await Promise.all([
     supabase
       .from("profiles")
-      .select("is_pro, current_streak, longest_streak")
+      .select(
+        "display_name, is_pro, pro_expires_at, pro_plan, trial_started_at, created_at, free_messages_used, current_streak, longest_streak"
+      )
       .eq("id", user.id)
       .maybeSingle(),
     supabase
@@ -65,7 +69,18 @@ export default async function ChallengesPage() {
     completed_at: string | null;
   }>;
 
-  const isPro = Boolean(profileRow?.is_pro);
+  const accessState = getSubscriptionAccessState(profileRow);
+  if (accessState.isLocked) {
+    return (
+      <SubscriptionPaywall
+        userId={user.id}
+        userEmail={user.email ?? null}
+        userName={profileRow?.display_name ?? null}
+      />
+    );
+  }
+
+  const isPro = accessState.hasActivePro;
   const maxStreak = Math.max(
     profileRow?.current_streak ?? 0,
     profileRow?.longest_streak ?? 0
