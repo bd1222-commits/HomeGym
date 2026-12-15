@@ -26,7 +26,7 @@ export default async function AuthenticatedAppLayout({
   }
 
   return (
-    <div className="min-h-dvh w-full max-w-full overflow-x-hidden bg-[#0E1117] pb-28 text-[#FFFFFF]">
+    <div className="min-h-dvh w-full max-w-full overflow-x-clip bg-[#0E1117] pb-28 text-[#FFFFFF]">
       <OnboardingSync userId={user.id} />
       {children}
       <BottomNav />

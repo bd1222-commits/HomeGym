@@ -363,32 +363,34 @@ export function DashboardView({
   }, [activeTrack, workouts, currentDay, workoutCovers, programThumbnails, activeProgram]);
 
   return (
-    <main className="mx-auto w-full max-w-lg overflow-x-hidden space-y-5 px-4 py-5 sm:px-6 sm:py-7">
+    <main className="mx-auto w-full max-w-lg overflow-x-hidden space-y-5 px-3 py-4 sm:px-6 sm:py-7">
       {/* App Brand Header */}
-      <header className="flex items-center justify-between">
-        <BrandLogo href="/dashboard" compact />
-        <div className="flex items-center gap-2">
+      <header className="flex w-full max-w-full min-w-0 items-center justify-between gap-1.5 overflow-hidden">
+        <div className="min-w-0 shrink">
+          <BrandLogo href="/dashboard" compact />
+        </div>
+        <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2">
           {showAdminPortalButton && (
             <Link
               href="/admin/login"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#C8FF00]/50 bg-[#C8FF00]/15 px-3 py-1.5 text-xs font-bold text-[#C8FF00] transition-colors hover:bg-[#C8FF00] hover:text-[#0E1117]"
+              className="inline-flex min-w-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#C8FF00]/50 bg-[#C8FF00]/15 px-2 py-1.5 text-[11px] font-bold text-[#C8FF00] transition-colors hover:bg-[#C8FF00] hover:text-[#0E1117] sm:gap-1.5 sm:px-3 sm:text-xs"
             >
-              <Shield className="h-3.5 w-3.5" />
+              <Shield className="h-3.5 w-3.5 shrink-0" />
               <span>لوحة الإدارة</span>
             </Link>
           )}
           <NotificationBell userId={profile.id} />
           {accessState.hasActivePro ? (
-            <span className="inline-flex items-center gap-1 rounded-xl bg-[#C8FF00] px-3 py-1.5 text-xs font-bold text-[#0E1117]">
-              <Crown className="h-3.5 w-3.5" />
+            <span className="inline-flex min-w-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#C8FF00] px-2 py-1.5 text-[11px] font-bold text-[#0E1117] sm:px-3 sm:text-xs">
+              <Crown className="h-3.5 w-3.5 shrink-0" />
               <span>مشترك PRO</span>
             </span>
           ) : (
             <Link
               href="/pricing"
-              className="inline-flex items-center gap-1 rounded-xl border border-[#C8FF00]/40 bg-[#1A1F29] px-3 py-1.5 text-xs font-semibold text-[#C8FF00] transition-colors hover:bg-[#C8FF00] hover:text-[#0E1117]"
+              className="inline-flex min-w-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#C8FF00]/40 bg-[#1A1F29] px-2 py-1.5 text-[11px] font-semibold text-[#C8FF00] transition-colors hover:bg-[#C8FF00] hover:text-[#0E1117] sm:px-3 sm:text-xs"
             >
-              <Crown className="h-3.5 w-3.5" />
+              <Crown className="h-3.5 w-3.5 shrink-0" />
               <span>ترقية إلى PRO</span>
             </Link>
           )}
