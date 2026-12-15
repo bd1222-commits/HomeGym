@@ -52,14 +52,42 @@ export const RESTRICTION_TO_SAFETY_TAG: Record<RestrictionType, SafetyTag> = {
   jumping: "no_jumping",
 };
 
+export type { TrainingDuration };
+
+export const LEVEL_DURATION_MAP: Record<"beginner" | "intermediate" | "advanced", TrainingDuration> = {
+  beginner: 20,
+  intermediate: 40,
+  advanced: 60,
+};
+
+export function getDurationForLevel(
+  level: string | null | undefined
+): TrainingDuration {
+  if (level === "advanced") return 60;
+  if (level === "intermediate") return 40;
+  return 20;
+}
+
+export function normalizeTrainingDuration(
+  raw: number | string | null | undefined,
+  fallbackLevel?: string | null
+): TrainingDuration {
+  const n = Number(raw);
+  if (n === 20 || n === 40 || n === 60) return n;
+  if (n === 15) return 20;
+  if (n === 30) return 40;
+  if (n === 45) return 60;
+  return getDurationForLevel(fallbackLevel);
+}
+
 export const TRAINING_DURATION_OPTIONS: Array<{
   minutes: TrainingDuration;
   label: string;
   subtitle: string;
 }> = [
-  { minutes: 15, label: "15 دقيقة", subtitle: "التمارين الأساسية ذات الأولوية" },
-  { minutes: 30, label: "30 دقيقة", subtitle: "حجم تدريبي متوازن + تمارين مساعدة" },
-  { minutes: 45, label: "45 دقيقة", subtitle: "حجم أكبر ومجموعات إضافية وتعافٍ كافٍ" },
+  { minutes: 20, label: "20 دقيقة", subtitle: "المستوى المبتدئ — تأسيس وتدرج آمن" },
+  { minutes: 40, label: "40 دقيقة", subtitle: "المستوى المتوسط — حجم وتوازن أعلى" },
+  { minutes: 60, label: "60 دقيقة", subtitle: "المستوى المتقدم — تحدٍ كامل وشامل" },
 ];
 
 export const VIDEO_STATUS_LABELS: Record<VideoStatus, string> = {

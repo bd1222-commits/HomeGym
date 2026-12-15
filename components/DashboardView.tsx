@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { NotificationBell } from "@/components/NotificationBell";
+import { PwaInstallBanner } from "@/components/PwaInstallBanner";
 import {
   LEVEL_LABELS,
   SAFETY_TAG_LABELS,
@@ -39,8 +40,20 @@ import {
   getSubscriptionAccessState,
   type SubscriptionAccessState,
 } from "@/lib/subscriptions";
+import {
+  getDurationForLevel,
+} from "@/lib/training/constants";
+import {
+  DEFAULT_WORKOUT_COVERS,
+  getWorkoutCoverKey,
+  resolveWorkoutCoverUrl,
+  WORKOUT_COVER_SPECS,
+  type WorkoutCoverOverrides,
+} from "@/lib/training/covers";
+import { sliceV2SessionDeterministic } from "@/lib/training/v2";
 import { createClient } from "@/lib/supabase/client";
 import type {
+  FitnessLevel,
   Profile,
   Program,
   ProgramDay,
@@ -66,6 +79,7 @@ interface DashboardViewProps {
     cta_href: string;
   };
   welcomeMessage?: string;
+  workoutCovers?: WorkoutCoverOverrides;
   showAdminPortalButton?: boolean;
 }
 
@@ -96,6 +110,7 @@ export function DashboardView({
   activeProgramDays = [],
   announcementBanner,
   welcomeMessage,
+  workoutCovers,
   showAdminPortalButton = false,
 }: DashboardViewProps) {
   const accessState = useMemo(
@@ -105,13 +120,11 @@ export function DashboardView({
   const proPlanMeta = getProPlanById(accessState.proPlan);
   const router = useRouter();
   const [activeTrack, setActiveTrack] = useState<Track>(profile.track ?? "muscle");
-  const [selectedDuration, setSelectedDuration] = useState<TrainingDuration>(
-    profile.selected_duration_minutes === 30 ||
-      profile.selected_duration_minutes === 45
-      ? profile.selected_duration_minutes
-      : 15
+  const [activeLevel, setActiveLevel] = useState<FitnessLevel>(
+    profile.level ?? "beginner"
   );
-  const [savingDuration, setSavingDuration] = useState(false);
+  const selectedDuration: TrainingDuration = getDurationForLevel(activeLevel);
+  const [switchingLevel, setSwitchingLevel] = useState<FitnessLevel | null>(null);
   const [switchingTrack, setSwitchingTrack] = useState(false);
   const [trackError, setTrackError] = useState<string | null>(null);
 
@@ -129,8 +142,6 @@ export function DashboardView({
       ) ?? null
     );
   }, [activeProgram, activeProgramDays, effectiveProgramDayNumber]);
-
-  const activeLevel = profile.level ?? "beginner";
 
   const isRestDayToday = Boolean(
     activeProgramDay?.is_rest_day ?? (todayWorkoutPreviewIsRest())
@@ -166,20 +177,50 @@ export function DashboardView({
     return findTodayWorkout(trackWorkouts, currentDay);
   }, [activeProgramDay, currentDay, trackWorkouts, workouts]);
 
-  const handleDurationChange = async (dur: TrainingDuration) => {
-    if (dur === selectedDuration || savingDuration) return;
-    setSelectedDuration(dur);
-    setSavingDuration(true);
+  const handleLevelRowEnter = async (
+    targetLevel: FitnessLevel,
+    targetDuration: TrainingDuration,
+    targetWorkout: Workout | null
+  ) => {
+    if (switchingLevel) return;
+    setSwitchingLevel(targetLevel);
+    setTrackError(null);
+
     try {
-      const supabase = createClient();
-      await supabase
-        .from("profiles")
-        .update({ selected_duration_minutes: dur })
-        .eq("id", profile.id);
+      if (targetLevel !== activeLevel) {
+        setActiveLevel(targetLevel);
+        const supabase = createClient();
+        const { data: matchedProgram } = await supabase
+          .from("programs")
+          .select("id")
+          .eq("track", activeTrack)
+          .eq("level", targetLevel)
+          .eq("is_published", true)
+          .limit(1)
+          .maybeSingle();
+
+        const updateFields: Record<string, unknown> = {
+          level: targetLevel,
+          selected_duration_minutes: targetDuration,
+          daily_minutes: targetDuration,
+        };
+        if (matchedProgram?.id) {
+          updateFields.active_program_id = matchedProgram.id;
+        }
+        await supabase.from("profiles").update(updateFields).eq("id", profile.id);
+      }
+
+      if (targetWorkout && canAccessWorkoutDay(accessState, targetWorkout.day_number)) {
+        router.push(`/workout/${targetWorkout.id}?duration=${targetDuration}`);
+      } else if (!canAccessWorkoutDay(accessState, currentDay)) {
+        router.push("/pricing");
+      } else if (targetWorkout) {
+        router.push(`/workout/${targetWorkout.id}?duration=${targetDuration}`);
+      }
     } catch {
-      // Non-blocking
+      setTrackError("تعذّر فتح المستوى المختار. حاول مرة أخرى.");
     } finally {
-      setSavingDuration(false);
+      setSwitchingLevel(null);
     }
   };
 
@@ -195,6 +236,7 @@ export function DashboardView({
 
   const handleTrackSwitch = async (nextTrack: Track) => {
     if (nextTrack === activeTrack || switchingTrack) return;
+
     const previousTrack = activeTrack;
     setActiveTrack(nextTrack);
     setTrackError(null);
@@ -239,6 +281,62 @@ export function DashboardView({
     ? canAccessWorkoutDay(accessState, todayWorkout.day_number)
     : false;
   const completedCount = Math.min(30, Math.max(0, currentDay - 1));
+  const progressPercent = Math.round((completedCount / 30) * 100);
+  const heroCoverKey = getWorkoutCoverKey(activeTrack, activeLevel);
+  const heroCoverUrl = resolveWorkoutCoverUrl(
+    activeTrack,
+    activeLevel,
+    workoutCovers,
+    activeProgram?.thumbnail_url
+  );
+  const heroSessionSlice = useMemo(
+    () =>
+      sliceV2SessionDeterministic(
+        activeTrack,
+        activeLevel,
+        todayWorkout?.day_number ?? currentDay,
+        selectedDuration
+      ),
+    [activeTrack, activeLevel, todayWorkout?.day_number, currentDay, selectedDuration]
+  );
+  const heroExerciseCount = heroSessionSlice
+    ? heroSessionSlice.warmupSlugs.length +
+      heroSessionSlice.mainSlugs.length +
+      heroSessionSlice.cooldownSlugs.length
+    : 0;
+
+  const trackLevelRows = useMemo(() => {
+    return WORKOUT_COVER_SPECS.filter((spec) => spec.track === activeTrack).map(
+      (spec) => {
+        const levelWorkouts = workouts
+          .filter((w) => w.track === activeTrack && w.level === spec.level)
+          .sort((a, b) => a.day_number - b.day_number);
+        const targetWorkout = findTodayWorkout(levelWorkouts, currentDay);
+        const slice = sliceV2SessionDeterministic(
+          activeTrack,
+          spec.level,
+          targetWorkout?.day_number ?? currentDay,
+          spec.durationMinutes
+        );
+        const exerciseCount = slice
+          ? slice.warmupSlugs.length +
+            slice.mainSlugs.length +
+            slice.cooldownSlugs.length
+          : 0;
+        const coverUrl = resolveWorkoutCoverUrl(
+          activeTrack,
+          spec.level,
+          workoutCovers
+        );
+        return {
+          spec,
+          targetWorkout,
+          exerciseCount,
+          coverUrl,
+        };
+      }
+    );
+  }, [activeTrack, workouts, currentDay, workoutCovers]);
 
   return (
     <main className="mx-auto w-full max-w-lg space-y-5 px-5 py-5 sm:px-6 sm:py-7">
@@ -446,25 +544,16 @@ export function DashboardView({
             )}
           </p>
         </div>
-
-        {!profile.onboarding_completed && (
-          <Link
-            href="/onboarding"
-            className="mt-3 flex min-h-[42px] w-full items-center justify-center rounded-xl border border-[#C8FF00]/40 bg-[#C8FF00]/10 px-4 text-xs font-semibold text-[#C8FF00]"
-          >
-            أكمل اختبار الـ 60 ثانية لتخصيص خطتك بالكامل
-          </Link>
-        )}
       </section>
 
-      {/* Track Switcher Pill */}
+      {/* Track Switcher Pill (التخسيس vs الجسم بالكامل فقط) */}
       <section className="space-y-2">
         <div
-          className="grid grid-cols-2 gap-1.5 rounded-2xl border border-white/10 bg-[#1A1F29] p-1.5"
+          className="grid grid-cols-2 gap-1.5 rounded-2xl border border-white/10 bg-[#161B22] p-1.5"
           role="group"
-          aria-label="اختيار المسار التدريبي"
+          aria-label="اختيار الهدف التدريبي"
         >
-          {(["muscle", "fat_loss"] as const).map((trackOption) => {
+          {(["fat_loss", "muscle"] as const).map((trackOption) => {
             const isActive = activeTrack === trackOption;
             return (
               <button
@@ -472,7 +561,7 @@ export function DashboardView({
                 type="button"
                 disabled={switchingTrack}
                 onClick={() => handleTrackSwitch(trackOption)}
-                className={`flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-all disabled:opacity-70 ${
+                className={`flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl text-sm font-bold transition-all disabled:opacity-70 ${
                   isActive
                     ? "bg-[#C8FF00] text-[#0E1117]"
                     : "text-[#9CA3AF] hover:text-white"
@@ -491,21 +580,37 @@ export function DashboardView({
         )}
       </section>
 
-      {/* Today's Workout Hero Card — تمرينك اليوم */}
-      <section className="rounded-3xl border border-[#C8FF00]/25 bg-[#1A1F29] p-5 shadow-[0_12px_36px_rgba(0,0,0,0.3)]">
-        <div className="mb-3 space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-numeric inline-flex items-center gap-1.5 rounded-full bg-[#0E1117] px-3 py-1 text-xs font-bold text-[#C8FF00]">
+      {/* Today's Workout Hero Card — تمرين اليوم */}
+      <section className="overflow-hidden rounded-3xl border border-[#C8FF00]/25 bg-[#161B22] shadow-[0_12px_36px_rgba(0,0,0,0.35)]">
+        {/* Hero Cover Banner */}
+        <div className="relative h-48 w-full overflow-hidden bg-[#0E1117]">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={heroCoverUrl}
+            alt={todayWorkout?.title || TRACK_SHORT_LABELS[activeTrack]}
+            onError={(e) => {
+              const img = e.currentTarget;
+              if (!img.dataset.fallbackApplied) {
+                img.dataset.fallbackApplied = "1";
+                img.src = DEFAULT_WORKOUT_COVERS[heroCoverKey];
+              }
+            }}
+            className="h-full w-full object-cover object-top"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#161B22] via-[#0E1117]/60 to-transparent" />
+
+          <div className="absolute top-3.5 right-3.5 left-3.5 flex items-center justify-between gap-2">
+            <span className="font-numeric inline-flex items-center gap-1.5 rounded-full bg-[#0E1117]/85 px-3 py-1 text-xs font-extrabold text-[#C8FF00] backdrop-blur-sm">
               <Dumbbell className="h-3.5 w-3.5" />
-              <span>تمرينك اليوم • اليوم {currentDay}</span>
+              <span>تمرين اليوم • اليوم {currentDay}</span>
             </span>
 
             {todayWorkout && (
               <span
-                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                className={`rounded-full px-2.5 py-1 text-[11px] font-bold backdrop-blur-sm ${
                   todayUnlocked
-                    ? "bg-[#C8FF00]/15 text-[#C8FF00]"
-                    : "bg-[#0E1117] text-[#9CA3AF]"
+                    ? "bg-[#C8FF00] text-[#0E1117]"
+                    : "bg-[#0E1117]/85 text-[#9CA3AF]"
                 }`}
               >
                 {accessState.hasActivePro
@@ -516,84 +621,92 @@ export function DashboardView({
               </span>
             )}
           </div>
-          <p className="text-xs leading-relaxed text-[#9CA3AF]">
-            تابع جلستك التدريبية، واستعرض تمارينك، وراقب تقدمك نحو هدفك
-          </p>
+
+          <div className="absolute right-4 bottom-3 left-4 flex items-end justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-semibold text-[#C8FF00]">
+                {TRACK_SHORT_LABELS[activeTrack]} • {LEVEL_LABELS[activeLevel] ?? activeLevel}
+              </p>
+              <h2 className="font-heading text-xl leading-snug font-extrabold text-white">
+                {todayWorkout?.title || `خطة ${TRACK_SHORT_LABELS[activeTrack]} — اليوم ${currentDay}`}
+              </h2>
+            </div>
+          </div>
         </div>
 
-        {isRestDayToday ? (
-          <div className="space-y-4">
-            <div className="space-y-2 rounded-2xl border border-sky-400/30 bg-sky-400/10 p-4">
-              <p className="font-heading text-lg font-extrabold text-white">
-                اليوم يوم راحة وتعافٍ
-              </p>
-              <p className="text-xs leading-relaxed text-sky-100">
-                {activeProgramDay?.notes ||
-                  "جسمك يبني القوة أثناء الاستشفاء. حافظ على شرب الماء، النوم الجيد، أو مشي خفيف 10 دقائق."}
-              </p>
+        <div className="space-y-4 p-5">
+          {/* 30-Day Progress Bar inside Hero Card */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-[#9CA3AF]">تقدم الخطة</span>
+              <span className="font-numeric font-extrabold text-[#C8FF00]">
+                {completedCount}/30
+              </span>
             </div>
-            {todayWorkout && !accessState.isLocked && accessState.hasActivePro ? (
-              <Link
-                href={`/workout/${todayWorkout.id}?duration=${selectedDuration}`}
-                className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl border border-white/15 bg-[#0E1117] px-5 py-3 text-xs font-bold text-white"
-              >
-                <Play className="h-4 w-4 text-[#C8FF00]" />
-                <span>معاينة تمرين المسار رغم أنه يوم راحة</span>
-              </Link>
-            ) : (
-              <Link
-                href="/pricing"
-                className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl bg-[#C8FF00] px-5 py-3 text-xs font-bold text-[#0E1117]"
-              >
-                <Crown className="h-4 w-4" />
-                <span>افتح خطة الـ 30 يوماً مع PRO</span>
-              </Link>
-            )}
+            <div
+              className="h-2.5 w-full overflow-hidden rounded-full bg-[#0E1117]"
+              role="progressbar"
+              aria-valuenow={progressPercent}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <div
+                className="h-full rounded-full bg-[#C8FF00] transition-all duration-300"
+                style={{ width: `${Math.max(4, progressPercent)}%` }}
+              />
+            </div>
           </div>
-        ) : todayWorkout ? (
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <h2 className="font-heading text-xl leading-snug font-extrabold text-white">
-                {todayWorkout.title}
-              </h2>
 
+          {isRestDayToday ? (
+            <div className="space-y-4">
+              <div className="space-y-2 rounded-2xl border border-sky-400/30 bg-sky-400/10 p-4">
+                <p className="font-heading text-lg font-extrabold text-white">
+                  اليوم يوم راحة وتعافٍ
+                </p>
+                <p className="text-xs leading-relaxed text-sky-100">
+                  {activeProgramDay?.notes ||
+                    "جسمك يبني القوة أثناء الاستشفاء. حافظ على شرب الماء، النوم الجيد، أو مشي خفيف 10 دقائق."}
+                </p>
+              </div>
+              {todayWorkout && !accessState.isLocked && accessState.hasActivePro ? (
+                <Link
+                  href={`/workout/${todayWorkout.id}?duration=${selectedDuration}`}
+                  className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#C8FF00] px-5 py-3 text-sm font-extrabold text-[#0E1117]"
+                >
+                  <span>بدء اليوم {currentDay}</span>
+                  <ArrowLeft className="h-4 w-4" />
+                </Link>
+              ) : (
+                <Link
+                  href="/pricing"
+                  className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#C8FF00] px-5 py-3 text-sm font-extrabold text-[#0E1117]"
+                >
+                  <Crown className="h-4 w-4" />
+                  <span>افتح خطة الـ 30 يوماً مع PRO</span>
+                </Link>
+              )}
+            </div>
+          ) : todayWorkout ? (
+            <div className="space-y-4">
               <div className="flex flex-wrap items-center gap-2 text-xs text-[#9CA3AF]">
                 <span className="font-numeric inline-flex items-center gap-1 rounded-xl bg-[#0E1117] px-3 py-1.5 text-white">
                   <Clock className="h-3.5 w-3.5 text-[#C8FF00]" />
                   {selectedDuration} دقيقة
                 </span>
-                <span className="rounded-xl bg-[#0E1117] px-3 py-1.5 text-white">
-                  المستوى: {LEVEL_LABELS[todayWorkout.level] ?? todayWorkout.level}
-                </span>
-                {todayWorkout.day_number !== currentDay && (
-                  <span className="font-numeric rounded-xl bg-[#0E1117] px-3 py-1.5 text-[#C8FF00]">
-                    جلسة اليوم {todayWorkout.day_number}
+                {heroExerciseCount > 0 && (
+                  <span className="font-numeric inline-flex items-center gap-1 rounded-xl bg-[#0E1117] px-3 py-1.5 text-white">
+                    <Dumbbell className="h-3.5 w-3.5 text-[#C8FF00]" />
+                    {heroExerciseCount} تمريناً
                   </span>
                 )}
-              </div>
-
-              {/* 15 / 30 / 45 min Duration Selector */}
-              <div className="grid grid-cols-3 gap-1.5 pt-1">
-                {([15, 30, 45] as const).map((dur) => (
-                  <button
-                    key={dur}
-                    type="button"
-                    disabled={savingDuration}
-                    onClick={() => void handleDurationChange(dur)}
-                    className={`font-numeric cursor-pointer rounded-xl border py-1.5 text-xs font-bold transition-colors disabled:opacity-60 ${
-                      selectedDuration === dur
-                        ? "border-[#C8FF00] bg-[#C8FF00]/15 text-[#C8FF00]"
-                        : "border-white/10 bg-[#0E1117] text-[#9CA3AF] hover:text-white"
-                    }`}
-                  >
-                    {dur} دقيقة
-                  </button>
-                ))}
+                <span className="rounded-xl bg-[#0E1117] px-3 py-1.5 text-white">
+                  {LEVEL_LABELS[activeLevel] ?? activeLevel}
+                </span>
               </div>
 
               {Array.isArray(todayWorkout.safety_tags) &&
                 todayWorkout.safety_tags.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 pt-1">
+                  <div className="flex flex-wrap gap-1.5">
                     {(todayWorkout.safety_tags as SafetyTag[]).map((tag) => (
                       <span
                         key={tag}
@@ -605,43 +718,153 @@ export function DashboardView({
                     ))}
                   </div>
                 )}
-            </div>
 
-            {todayUnlocked ? (
-              <Link
-                href={`/workout/${todayWorkout.id}?duration=${selectedDuration}`}
-                className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-[#C8FF00] px-6 py-3.5 text-base font-bold text-[#0E1117] shadow-[0_8px_28px_rgba(200,255,0,0.2)] transition-transform active:scale-[0.98]"
-              >
-                <Play className="h-5 w-5 fill-[#0E1117]" />
-                <span>معاينة وبدء التمرين ({selectedDuration} د)</span>
-              </Link>
-            ) : (
-              <div className="space-y-3 rounded-2xl border border-white/10 bg-[#0E1117] p-4">
-                <div className="flex items-center gap-2.5 text-sm text-white">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#1A1F29] text-[#C8FF00]">
-                    <Lock className="h-4 w-4" />
-                  </span>
-                  <p className="text-xs leading-relaxed text-[#9CA3AF]">
-                    {accessState.isLocked
-                      ? "انتهت مدة التجربة المجانية (24 ساعة). اشترك في HomeGym PRO لفتح جميع التمارين ومواصلة خطتك."
-                      : "تمرين اليوم 2 فأكثر متاح لمشتركي HomeGym PRO فقط. افتح خطة الـ 30 يوماً بالكامل الآن."}
-                  </p>
-                </div>
+              {todayUnlocked ? (
                 <Link
-                  href="/pricing"
-                  className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#C8FF00] px-5 py-3 text-sm font-bold text-[#0E1117] transition-transform active:scale-[0.98]"
+                  href={`/workout/${todayWorkout.id}?duration=${selectedDuration}`}
+                  className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-[#C8FF00] px-6 py-3.5 text-base font-extrabold text-[#0E1117] shadow-[0_8px_28px_rgba(200,255,0,0.25)] transition-transform active:scale-[0.98]"
                 >
-                  <Crown className="h-4 w-4" />
-                  <span>افتح خطة الـ 30 يوماً مع PRO</span>
+                  <span>بدء اليوم {currentDay}</span>
+                  <ArrowLeft className="h-5 w-5" />
                 </Link>
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="rounded-2xl border border-dashed border-white/15 bg-[#0E1117] p-5 text-center text-sm text-[#9CA3AF]">
-            لا توجد تمارين مضافة في هذا المسار حالياً.
-          </div>
-        )}
+              ) : (
+                <div className="space-y-3 rounded-2xl border border-white/10 bg-[#0E1117] p-4">
+                  <div className="flex items-center gap-2.5 text-sm text-white">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#161B22] text-[#C8FF00]">
+                      <Lock className="h-4 w-4" />
+                    </span>
+                    <p className="text-xs leading-relaxed text-[#9CA3AF]">
+                      {accessState.isLocked
+                        ? "انتهت مدة التجربة المجانية (24 ساعة). اشترك في HomeGym PRO لفتح جميع التمارين ومواصلة خطتك."
+                        : "تمرين اليوم 2 فأكثر متاح لمشتركي HomeGym PRO فقط. افتح خطة الـ 30 يوماً بالكامل الآن."}
+                    </p>
+                  </div>
+                  <Link
+                    href="/pricing"
+                    className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#C8FF00] px-5 py-3 text-sm font-bold text-[#0E1117] transition-transform active:scale-[0.98]"
+                  >
+                    <Crown className="h-4 w-4" />
+                    <span>افتح خطة الـ 30 يوماً مع PRO</span>
+                  </Link>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-dashed border-white/15 bg-[#0E1117] p-5 text-center text-sm text-[#9CA3AF]">
+              لا توجد تمارين مضافة في هذا المسار حالياً.
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* 3 Level Rows for Active Goal (مبتدئ 20د ⚡ / متوسط 40د ⚡⚡ / متقدم 60د ⚡⚡⚡) */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between px-1">
+          <h2 className="font-heading text-base font-extrabold text-white">
+            أقسام هدف {TRACK_SHORT_LABELS[activeTrack]}
+          </h2>
+          <span className="text-[11px] text-[#9CA3AF]">
+            المدة مرتبطة بالمستوى تلقائياً
+          </span>
+        </div>
+
+        <div className="space-y-2.5">
+          {trackLevelRows.map(({ spec, targetWorkout, exerciseCount, coverUrl }) => {
+            const isCurrentLevel = activeLevel === spec.level;
+            const isBusy = switchingLevel === spec.level;
+
+            return (
+              <button
+                key={spec.key}
+                type="button"
+                disabled={switchingLevel !== null}
+                onClick={() =>
+                  void handleLevelRowEnter(
+                    spec.level,
+                    spec.durationMinutes,
+                    targetWorkout
+                  )
+                }
+                className={`group flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border p-3 text-right transition-all hover:border-[#C8FF00]/50 active:scale-[0.99] disabled:opacity-70 ${
+                  isCurrentLevel
+                    ? "border-[#C8FF00]/50 bg-[#161B22]"
+                    : "border-white/10 bg-[#161B22]/85"
+                }`}
+              >
+                {/* Right side in RTL: Rounded Square Image + Details */}
+                <div className="flex min-w-0 items-center gap-3.5">
+                  <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-2xl border border-white/10 bg-[#0E1117]">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={coverUrl}
+                      alt={spec.titleAr}
+                      onError={(e) => {
+                        const img = e.currentTarget;
+                        if (!img.dataset.fallbackApplied) {
+                          img.dataset.fallbackApplied = "1";
+                          img.src = spec.defaultImageUrl;
+                        }
+                      }}
+                      className="h-full w-full object-cover object-top"
+                    />
+                  </div>
+
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-heading text-sm font-extrabold text-white">
+                        {spec.shortLevelAr}
+                      </span>
+                      {isCurrentLevel && (
+                        <span className="rounded-lg bg-[#C8FF00]/15 px-2 py-0.5 text-[10px] font-bold text-[#C8FF00]">
+                          مستواك الحالي
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="font-numeric flex flex-wrap items-center gap-2 text-xs text-[#9CA3AF]">
+                      <span>{spec.durationMinutes} دقيقة</span>
+                      {exerciseCount > 0 && (
+                        <>
+                          <span>•</span>
+                          <span>{exerciseCount} تمريناً</span>
+                        </>
+                      )}
+                    </div>
+
+                    {/* Lightning Icons (1 / 2 / 3) */}
+                    <div
+                      className="flex items-center gap-0.5 pt-0.5"
+                      aria-label={`مستوى الشدة ${spec.lightningCount} من 3`}
+                    >
+                      {Array.from({ length: 3 }, (_, i) => {
+                        const lit = i < spec.lightningCount;
+                        return (
+                          <Zap
+                            key={i}
+                            className={`h-3.5 w-3.5 ${
+                              lit
+                                ? "fill-[#C8FF00] text-[#C8FF00]"
+                                : "text-white/20"
+                            }`}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Left side in RTL: Entry Arrow */}
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0E1117] text-[#9CA3AF] transition-colors group-hover:bg-[#C8FF00] group-hover:text-[#0E1117]">
+                  {isBusy ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <ArrowLeft className="h-4 w-4" />
+                  )}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </section>
 
       {/* 30-Day Progress Map */}
@@ -797,6 +1020,8 @@ export function DashboardView({
           <ArrowLeft className="h-4 w-4 shrink-0 text-[#9CA3AF] transition-transform duration-150 group-hover:-translate-x-1 group-hover:text-[#C8FF00]" />
         </Link>
       </section>
+
+      <PwaInstallBanner />
     </main>
   );
 }

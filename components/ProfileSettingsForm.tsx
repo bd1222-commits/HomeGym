@@ -9,7 +9,17 @@ import {
   TRACK_SHORT_LABELS,
 } from "@/lib/onboarding";
 import { createClient } from "@/lib/supabase/client";
-import type { FitnessLevel, Profile, SafetyTag, Track } from "@/types/database";
+import {
+  getDurationForLevel,
+  normalizeTrainingDuration,
+} from "@/lib/training/constants";
+import type {
+  FitnessLevel,
+  Profile,
+  SafetyTag,
+  Track,
+  TrainingDuration,
+} from "@/types/database";
 
 interface ProfileSettingsFormProps {
   profile: Profile;
@@ -21,7 +31,7 @@ const SAFETY_OPTIONS: SafetyTag[] = [
   "back_friendly",
   "wrist_friendly",
 ];
-const TRAINING_DURATION_VALUES = [15, 30, 45] as const;
+const TRAINING_DURATION_VALUES = [20, 40, 60] as const;
 
 export function ProfileSettingsForm({ profile }: ProfileSettingsFormProps) {
   const router = useRouter();
@@ -29,8 +39,8 @@ export function ProfileSettingsForm({ profile }: ProfileSettingsFormProps) {
   const [displayName, setDisplayName] = useState(profile.display_name ?? "");
   const [track, setTrack] = useState<Track>(profile.track ?? "muscle");
   const [level, setLevel] = useState<FitnessLevel>(profile.level ?? "beginner");
-  const [selectedDuration, setSelectedDuration] = useState<15 | 30 | 45>(
-    profile.selected_duration_minutes ?? 15
+  const [selectedDuration, setSelectedDuration] = useState<TrainingDuration>(
+    normalizeTrainingDuration(profile.selected_duration_minutes, profile.level)
   );
   const [safetyTags, setSafetyTags] = useState<SafetyTag[]>(
     Array.isArray(profile.safety_tags) ? profile.safety_tags : []
@@ -152,6 +162,7 @@ export function ProfileSettingsForm({ profile }: ProfileSettingsFormProps) {
               type="button"
               onClick={() => {
                 setLevel(option);
+                setSelectedDuration(getDurationForLevel(option));
                 setSavedMsg(false);
               }}
               className={`min-h-[42px] cursor-pointer rounded-2xl border px-2 text-xs font-semibold transition-all ${

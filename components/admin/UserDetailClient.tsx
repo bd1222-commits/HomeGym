@@ -150,10 +150,10 @@ export function UserDetailClient({
     initialDetail.user.active_program_id ?? ""
   );
   const [durationMinutes, setDurationMinutes] = useState<TrainingDuration>(
-    initialDetail.user.selected_duration_minutes === 30 ||
-      initialDetail.user.selected_duration_minutes === 45
+    initialDetail.user.selected_duration_minutes === 40 ||
+      initialDetail.user.selected_duration_minutes === 60
       ? initialDetail.user.selected_duration_minutes
-      : 15
+      : 20
   );
   const [safetyTags, setSafetyTags] = useState<SafetyTag[]>(
     initialDetail.user.safety_tags ?? []
@@ -517,9 +517,9 @@ export function UserDetailClient({
                   }
                   className="font-numeric min-h-[42px] w-full rounded-xl border border-white/15 bg-[#1A1F29] px-2.5 text-xs text-white"
                 >
-                  <option value={15}>15 دقيقة</option>
-                  <option value={30}>30 دقيقة</option>
-                  <option value={45}>45 دقيقة</option>
+                  <option value={20}>20 دقيقة (مبتدئ)</option>
+                  <option value={40}>40 دقيقة (متوسط)</option>
+                  <option value={60}>60 دقيقة (متقدم)</option>
                 </select>
               </div>
             </div>

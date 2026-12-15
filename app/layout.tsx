@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import { PwaRegistrar } from "@/components/PwaRegistrar";
 import "./globals.css";
 
 const thmanyah = localFont({
@@ -95,6 +96,7 @@ export default function RootLayout({
       className={`${thmanyah.variable} ${milan.variable} dark`}
     >
       <body className="min-h-dvh bg-[#0E1117] text-[#FFFFFF] antialiased selection:bg-[#C8FF00] selection:text-[#0E1117]">
+        <PwaRegistrar />
         {children}
       </body>
     </html>

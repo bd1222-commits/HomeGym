@@ -297,7 +297,7 @@ export function buildResolvedSessionPlan(params: {
     resolvedWarmups.push(...rawSteps);
   }
 
-  // 2. Resolve Main Exercises for selected duration (15 / 30 / 45)
+  // 2. Resolve Main Exercises for selected duration (20 / 40 / 60)
   const allMainResolved: ResolvedExerciseItem[] = [];
   if (workoutConfigs.length > 0) {
     const sorted = [...workoutConfigs].sort(
@@ -305,9 +305,9 @@ export function buildResolvedSessionPlan(params: {
     );
     for (const cfg of sorted) {
       const enabled =
-        durationMinutes === 15
+        durationMinutes <= 20
           ? cfg.enabled_in_15
-          : durationMinutes === 30
+          : durationMinutes <= 40
             ? cfg.enabled_in_30
             : cfg.enabled_in_45;
       if (!enabled) continue;
@@ -323,33 +323,33 @@ export function buildResolvedSessionPlan(params: {
       );
 
       const sets =
-        durationMinutes === 15
+        durationMinutes <= 20
           ? cfg.sets_15
-          : durationMinutes === 30
+          : durationMinutes <= 40
             ? cfg.sets_30
             : cfg.sets_45;
       const reps =
-        durationMinutes === 15
+        durationMinutes <= 20
           ? cfg.reps_15
-          : durationMinutes === 30
+          : durationMinutes <= 40
             ? cfg.reps_30
             : cfg.reps_45;
       const durSec =
-        durationMinutes === 15
+        durationMinutes <= 20
           ? cfg.duration_seconds_15
-          : durationMinutes === 30
+          : durationMinutes <= 40
             ? cfg.duration_seconds_30
             : cfg.duration_seconds_45;
       const restSet =
-        durationMinutes === 15
+        durationMinutes <= 20
           ? cfg.rest_between_sets_15
-          : durationMinutes === 30
+          : durationMinutes <= 40
             ? cfg.rest_between_sets_30
             : cfg.rest_between_sets_45;
       const restEx =
-        durationMinutes === 15
+        durationMinutes <= 20
           ? cfg.rest_after_exercise_15
-          : durationMinutes === 30
+          : durationMinutes <= 40
             ? cfg.rest_after_exercise_30
             : cfg.rest_after_exercise_45;
 
@@ -382,7 +382,7 @@ export function buildResolvedSessionPlan(params: {
       (a, b) => a.order_index - b.order_index
     );
     const legacySets =
-      durationMinutes === 15 ? 2 : durationMinutes === 30 ? 3 : 4;
+      durationMinutes <= 20 ? 2 : durationMinutes <= 40 ? 4 : 4;
     for (const ex of sorted) {
       const res = resolveExerciseAgainstRestrictions(
         ex,

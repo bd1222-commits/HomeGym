@@ -114,6 +114,7 @@ export default async function DashboardPage() {
       activeProgramDays={activeProgramDays}
       announcementBanner={cms.announcementBanner}
       welcomeMessage={cms.welcomeMessage}
+      workoutCovers={cms.workoutCovers}
       showAdminPortalButton={showAdminPortalButton}
     />
   );

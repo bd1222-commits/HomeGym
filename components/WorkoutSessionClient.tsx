@@ -13,6 +13,7 @@ import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowLeftRight,
   ArrowRight,
   Award,
   Check,
@@ -38,12 +39,15 @@ import {
   Zap,
 } from "lucide-react";
 import { ExerciseVideoFrame } from "@/components/ExerciseVideoFrame";
+import {
+  readFatLossQuizStatusFromStorage,
+  readOnboardingFromStorage,
+} from "@/lib/onboarding";
 import { createClient } from "@/lib/supabase/client";
 import type { ResolvedExerciseItem, ResolvedSessionPlan } from "@/lib/training/alternatives";
 import {
   CATEGORY_LABEL_MAP,
   RESTRICTION_LABELS,
-  TRAINING_DURATION_OPTIONS,
 } from "@/lib/training/constants";
 import type {
   CompleteWorkoutResult,
@@ -57,6 +61,8 @@ interface PlanMeta {
   level: string;
   dayNumber: number;
   weekPhase: string | null;
+  coverImageUrl?: string;
+  fallbackCoverUrl?: string;
 }
 
 interface WorkoutSessionClientProps {
@@ -68,12 +74,15 @@ interface WorkoutSessionClientProps {
 }
 
 type PlayerStage =
+  | "prep"
   | "warmup"
   | "exercise"
   | "set_rest"
   | "exercise_rest"
   | "cooldown"
   | "completed";
+
+const MANDATORY_REST_SECONDS = 30;
 
 interface SessionRuntimeState {
   mode: "preview" | "player";
@@ -83,6 +92,8 @@ interface SessionRuntimeState {
   exerciseIndex: number;
   setIndex: number;
   cooldownIndex: number;
+  restNextStage?: "warmup" | "exercise" | "cooldown";
+  restNextIndex?: number;
   secondsLeft: number;
   isTimedStage: boolean;
   isPaused: boolean;
@@ -110,6 +121,52 @@ function formatTotalLabel(totalSeconds: number): string {
   const secs = safe % 60;
   if (secs === 0) return `${mins} دقيقة`;
   return `${mins} د ${secs} ث`;
+}
+
+function isPreviewImageUrl(url: string): boolean {
+  const clean = url.toLowerCase().split("?")[0];
+  return (
+    clean.endsWith(".jpg") ||
+    clean.endsWith(".jpeg") ||
+    clean.endsWith(".png") ||
+    clean.endsWith(".webp") ||
+    clean.endsWith(".gif")
+  );
+}
+
+function PreviewMediaThumb({
+  src,
+  alt,
+}: {
+  src: string | null | undefined;
+  alt: string;
+}) {
+  if (src) {
+    if (isPreviewImageUrl(src)) {
+      return (
+        <div className="relative h-14 w-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-[#161B22]">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={src} alt={alt} className="h-full w-full object-cover" />
+        </div>
+      );
+    }
+    return (
+      <div className="relative h-14 w-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-[#161B22]">
+        <video
+          src={src}
+          muted
+          playsInline
+          preload="metadata"
+          className="h-full w-full object-cover"
+        />
+      </div>
+    );
+  }
+  return (
+    <div className="flex h-14 w-16 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#161B22] text-[#9CA3AF]">
+      <Dumbbell className="h-5 w-5 opacity-70" />
+    </div>
+  );
 }
 
 function subscribeStorage(callback: () => void) {
@@ -150,7 +207,7 @@ export function WorkoutSessionClient({
         parsed &&
         parsed.mode === "player" &&
         parsed.stage !== "completed" &&
-        (parsed.duration === 15 || parsed.duration === 30 || parsed.duration === 45)
+        (parsed.duration === 20 || parsed.duration === 40 || parsed.duration === 60)
       ) {
         return parsed;
       }
@@ -177,17 +234,106 @@ export function WorkoutSessionClient({
   });
 
   const [expandedPreviewId, setExpandedPreviewId] = useState<string | null>(null);
+  const [swappedMap, setSwappedMap] = useState<Record<string, boolean>>({});
+  const preferLowImpactFromStorage = useSyncExternalStore(
+    subscribeStorage,
+    () => {
+      const fl = readFatLossQuizStatusFromStorage();
+      if (
+        fl?.physical_concern === "low_impact" ||
+        fl?.physical_concern === "no_jumping"
+      ) {
+        return true;
+      }
+      const ob = readOnboardingFromStorage();
+      return Boolean(
+        ob?.safety_tags?.includes("no_jumping") ||
+          ob?.physical_concern === "low_impact" ||
+          ob?.physical_concern === "no_jumping"
+      );
+    },
+    () => false
+  );
   const [showExitConfirm, setShowExitConfirm] = useState(false);
   const [showSkipExerciseConfirm, setShowSkipExerciseConfirm] = useState(false);
   const [showStepsDrawer, setShowStepsDrawer] = useState(false);
-  const [savingDuration, setSavingDuration] = useState(false);
   const [isCompleting, setIsCompleting] = useState(false);
   const [completionError, setCompletionError] = useState<string | null>(null);
   const [completionResult, setCompletionResult] =
     useState<CompleteWorkoutResult | null>(null);
   const [dismissedResumeBanner, setDismissedResumeBanner] = useState(false);
 
-  const activePlan = plansByDuration[state.duration] ?? plansByDuration[15];
+  const toggleSwap = useCallback((itemKey: string) => {
+    setSwappedMap((prev) => ({
+      ...prev,
+      [itemKey]: !prev[itemKey],
+    }));
+  }, []);
+
+  const effectivePlansByDuration = useMemo(() => {
+    const mapPlan = (plan: ResolvedSessionPlan): ResolvedSessionPlan => ({
+      ...plan,
+      warmupSteps: plan.warmupSteps.map((step) => {
+        if (!swappedMap[step.id] || !step.easierAlternativeExercise) {
+          return step;
+        }
+        return {
+          ...step,
+          exercise: step.easierAlternativeExercise,
+          signedVideoUrl: step.easierAlternativeVideoUrl ?? null,
+          substitutedFromName: step.exercise.name_ar,
+          easierAlternativeExercise: step.exercise,
+          easierAlternativeVideoUrl: step.signedVideoUrl,
+        };
+      }),
+      mainExercises: plan.mainExercises.map((item) => {
+        const autoLowImpactSwap =
+          preferLowImpactFromStorage &&
+          Boolean(item.exercise.requires_jumping) &&
+          !item.substitutedFromName &&
+          Boolean(item.easierAlternativeExercise) &&
+          !item.easierAlternativeExercise?.requires_jumping;
+
+        const shouldSwap = Boolean(swappedMap[item.configId]) !== autoLowImpactSwap;
+        if (!shouldSwap || !item.easierAlternativeExercise) {
+          return item;
+        }
+        return {
+          ...item,
+          exercise: item.easierAlternativeExercise,
+          signedVideoUrl: item.easierAlternativeVideoUrl ?? null,
+          substitutedFromName: item.exercise.name_ar,
+          substitutionReason: autoLowImpactSwap
+            ? "بديل منخفض التأثير بدون قفز"
+            : "تبديل يدوي من شاشة المعاينة",
+          easierAlternativeExercise: item.exercise,
+          easierAlternativeVideoUrl: item.signedVideoUrl,
+        };
+      }),
+      cooldownSteps: plan.cooldownSteps.map((step) => {
+        if (!swappedMap[step.id] || !step.easierAlternativeExercise) {
+          return step;
+        }
+        return {
+          ...step,
+          exercise: step.easierAlternativeExercise,
+          signedVideoUrl: step.easierAlternativeVideoUrl ?? null,
+          substitutedFromName: step.exercise.name_ar,
+          easierAlternativeExercise: step.exercise,
+          easierAlternativeVideoUrl: step.signedVideoUrl,
+        };
+      }),
+    });
+
+    return {
+      20: mapPlan(plansByDuration[20]),
+      40: mapPlan(plansByDuration[40]),
+      60: mapPlan(plansByDuration[60]),
+    } as Record<TrainingDuration, ResolvedSessionPlan>;
+  }, [plansByDuration, swappedMap, preferLowImpactFromStorage]);
+
+  const activePlan =
+    effectivePlansByDuration[state.duration] ?? effectivePlansByDuration[20];
 
   const persistRuntime = useCallback(
     (next: SessionRuntimeState) => {
@@ -307,6 +453,94 @@ export function WorkoutSessionClient({
     []
   );
 
+  const startRestTarget = useCallback(
+    (
+      prev: SessionRuntimeState,
+      plan: ResolvedSessionPlan
+    ): SessionRuntimeState => {
+      const targetStage = prev.restNextStage ?? "exercise";
+      const targetIndex =
+        prev.restNextIndex !== undefined
+          ? prev.restNextIndex
+          : prev.exerciseIndex + 1;
+
+      if (targetStage === "warmup") {
+        const wStep = plan.warmupSteps[targetIndex];
+        if (wStep) {
+          return {
+            ...prev,
+            mode: "player",
+            stage: "warmup",
+            warmupIndex: targetIndex,
+            restNextStage: undefined,
+            restNextIndex: undefined,
+            secondsLeft: wStep.durationSeconds,
+            isTimedStage: true,
+            isPaused: false,
+          };
+        }
+        return startExerciseAt(prev, plan, 0, 0);
+      }
+
+      if (targetStage === "cooldown") {
+        const cStep = plan.cooldownSteps[targetIndex];
+        if (cStep) {
+          return {
+            ...prev,
+            mode: "player",
+            stage: "cooldown",
+            cooldownIndex: targetIndex,
+            restNextStage: undefined,
+            restNextIndex: undefined,
+            secondsLeft: cStep.durationSeconds,
+            isTimedStage: true,
+            isPaused: false,
+          };
+        }
+        return {
+          ...prev,
+          mode: "player",
+          stage: "completed",
+          restNextStage: undefined,
+          restNextIndex: undefined,
+          secondsLeft: 0,
+          isTimedStage: false,
+          isPaused: false,
+        };
+      }
+
+      return startExerciseAt(
+        {
+          ...prev,
+          restNextStage: undefined,
+          restNextIndex: undefined,
+        },
+        plan,
+        targetIndex,
+        0
+      );
+    },
+    [startExerciseAt]
+  );
+
+  const enterMandatoryRest = useCallback(
+    (
+      prev: SessionRuntimeState,
+      nextStage: "warmup" | "exercise" | "cooldown",
+      nextIndex: number
+    ): SessionRuntimeState => ({
+      ...prev,
+      mode: "player",
+      stage: "exercise_rest",
+      restNextStage: nextStage,
+      restNextIndex: nextIndex,
+      secondsLeft: MANDATORY_REST_SECONDS,
+      isTimedStage: true,
+      isPaused: false,
+    }),
+    []
+  );
+
   const advanceAfterExerciseSet = useCallback(
     (
       prev: SessionRuntimeState,
@@ -319,79 +553,86 @@ export function WorkoutSessionClient({
 
       const hasMoreSets = prev.setIndex + 1 < currentEx.sets;
       if (hasMoreSets) {
-        if (currentEx.restBetweenSets > 0) {
-          return {
-            ...prev,
-            stage: "set_rest",
-            secondsLeft: currentEx.restBetweenSets,
-            isTimedStage: true,
-            isPaused: false,
-          };
-        }
-        return startExerciseAt(prev, plan, prev.exerciseIndex, prev.setIndex + 1);
+        return {
+          ...prev,
+          stage: "set_rest",
+          restNextStage: undefined,
+          restNextIndex: undefined,
+          secondsLeft: MANDATORY_REST_SECONDS,
+          isTimedStage: true,
+          isPaused: false,
+        };
       }
 
-      // Finished final set of current exercise -> NO set rest!
+      // Finished final set of current exercise -> mandatory 30s rest before next exercise (except final exercise of whole session)
       const nextExIdx = prev.exerciseIndex + 1;
       const updatedCompleted = prev.completedExercisesCount + 1;
 
       if (nextExIdx < plan.mainExercises.length) {
-        if (currentEx.restAfterExercise > 0) {
-          return {
-            ...prev,
-            completedExercisesCount: updatedCompleted,
-            stage: "exercise_rest",
-            secondsLeft: currentEx.restAfterExercise,
-            isTimedStage: true,
-            isPaused: false,
-          };
-        }
-        return startExerciseAt(
+        return enterMandatoryRest(
           { ...prev, completedExercisesCount: updatedCompleted },
-          plan,
-          nextExIdx,
-          0
+          "exercise",
+          nextExIdx
         );
       }
 
-      // Finished final exercise -> NO extra rest! Transition directly to Cooldown or Completed
       if (!plan.cooldownSkipped && plan.cooldownSteps.length > 0) {
-        return {
-          ...prev,
-          completedExercisesCount: updatedCompleted,
-          stage: "cooldown",
-          cooldownIndex: 0,
-          secondsLeft: plan.cooldownSteps[0].durationSeconds,
-          isTimedStage: true,
-          isPaused: false,
-        };
+        return enterMandatoryRest(
+          { ...prev, completedExercisesCount: updatedCompleted },
+          "cooldown",
+          0
+        );
       }
 
       return {
         ...prev,
         completedExercisesCount: updatedCompleted,
         stage: "completed",
+        restNextStage: undefined,
+        restNextIndex: undefined,
         secondsLeft: 0,
         isTimedStage: false,
         isPaused: false,
       };
     },
-    [startExerciseAt]
+    [enterMandatoryRest, startExerciseAt]
   );
 
   const advanceStageOnZero = useCallback(
     (prev: SessionRuntimeState, plan: ResolvedSessionPlan): SessionRuntimeState => {
-      if (prev.stage === "warmup") {
-        const nextIdx = prev.warmupIndex + 1;
-        if (nextIdx < plan.warmupSteps.length) {
+      if (prev.stage === "prep") {
+        if (!plan.warmupSkipped && plan.warmupSteps.length > 0) {
           return {
             ...prev,
-            warmupIndex: nextIdx,
-            secondsLeft: plan.warmupSteps[nextIdx].durationSeconds,
+            mode: "player",
+            stage: "warmup",
+            warmupIndex: 0,
+            secondsLeft: plan.warmupSteps[0].durationSeconds,
             isTimedStage: true,
+            isPaused: false,
           };
         }
         return startExerciseAt(prev, plan, 0, 0);
+      }
+
+      if (prev.stage === "warmup") {
+        const nextIdx = prev.warmupIndex + 1;
+        if (nextIdx < plan.warmupSteps.length) {
+          return enterMandatoryRest(prev, "warmup", nextIdx);
+        }
+        if (plan.mainExercises.length > 0) {
+          return enterMandatoryRest(prev, "exercise", 0);
+        }
+        if (!plan.cooldownSkipped && plan.cooldownSteps.length > 0) {
+          return enterMandatoryRest(prev, "cooldown", 0);
+        }
+        return {
+          ...prev,
+          stage: "completed",
+          secondsLeft: 0,
+          isTimedStage: false,
+          isPaused: false,
+        };
       }
 
       if (prev.stage === "exercise") {
@@ -403,18 +644,13 @@ export function WorkoutSessionClient({
       }
 
       if (prev.stage === "exercise_rest") {
-        return startExerciseAt(prev, plan, prev.exerciseIndex + 1, 0);
+        return startRestTarget(prev, plan);
       }
 
       if (prev.stage === "cooldown") {
         const nextIdx = prev.cooldownIndex + 1;
         if (nextIdx < plan.cooldownSteps.length) {
-          return {
-            ...prev,
-            cooldownIndex: nextIdx,
-            secondsLeft: plan.cooldownSteps[nextIdx].durationSeconds,
-            isTimedStage: true,
-          };
+          return enterMandatoryRest(prev, "cooldown", nextIdx);
         }
         return {
           ...prev,
@@ -427,7 +663,7 @@ export function WorkoutSessionClient({
 
       return prev;
     },
-    [advanceAfterExerciseSet, startExerciseAt]
+    [advanceAfterExerciseSet, enterMandatoryRest, startExerciseAt, startRestTarget]
   );
 
   // Trigger complete_workout strictly once when entering completed state
@@ -481,7 +717,8 @@ export function WorkoutSessionClient({
           return ticked;
         }
         const planForState =
-          plansByDuration[prev.duration] ?? plansByDuration[15];
+          effectivePlansByDuration[prev.duration] ??
+          effectivePlansByDuration[20];
         const next = advanceStageOnZero(prev, planForState);
         persistRuntime(next);
         return next;
@@ -491,29 +728,13 @@ export function WorkoutSessionClient({
     return () => window.clearInterval(interval);
   }, [
     advanceStageOnZero,
+    effectivePlansByDuration,
     persistRuntime,
-    plansByDuration,
     state.isPaused,
     state.isTimedStage,
     state.mode,
     state.stage,
   ]);
-
-  const handleSelectPreviewDuration = async (minutes: TrainingDuration) => {
-    setState((prev) => ({ ...prev, duration: minutes }));
-    setSavingDuration(true);
-    try {
-      const supabase = createClient();
-      await supabase
-        .from("profiles")
-        .update({ selected_duration_minutes: minutes })
-        .eq("id", userId);
-    } catch {
-      // Non-blocking
-    } finally {
-      setSavingDuration(false);
-    }
-  };
 
   const handleStartSession = () => {
     if (
@@ -526,36 +747,24 @@ export function WorkoutSessionClient({
     clearPersistedRuntime();
     setDismissedResumeBanner(true);
 
-    updateRuntime((prev) => {
-      if (!activePlan.warmupSkipped && activePlan.warmupSteps.length > 0) {
-        return {
-          ...prev,
-          mode: "player",
-          stage: "warmup",
-          warmupIndex: 0,
-          exerciseIndex: 0,
-          setIndex: 0,
-          cooldownIndex: 0,
-          secondsLeft: activePlan.warmupSteps[0].durationSeconds,
-          isTimedStage: true,
-          isPaused: false,
-          extraRestAddedSeconds: 0,
-          skippedExerciseIds: [],
-          completedExercisesCount: 0,
-        };
-      }
-      return startExerciseAt(
-        {
-          ...prev,
-          extraRestAddedSeconds: 0,
-          skippedExerciseIds: [],
-          completedExercisesCount: 0,
-        },
-        activePlan,
-        0,
-        0
-      );
-    });
+    // Strict 10-second countdown before the first exercise begins
+    const prepSeconds = 10;
+
+    updateRuntime((prev) => ({
+      ...prev,
+      mode: "player",
+      stage: "prep",
+      warmupIndex: 0,
+      exerciseIndex: 0,
+      setIndex: 0,
+      cooldownIndex: 0,
+      secondsLeft: prepSeconds,
+      isTimedStage: true,
+      isPaused: false,
+      extraRestAddedSeconds: 0,
+      skippedExerciseIds: [],
+      completedExercisesCount: 0,
+    }));
   };
 
   const handleResumeSavedSession = () => {
@@ -588,7 +797,7 @@ export function WorkoutSessionClient({
         );
       }
       if (prev.stage === "exercise_rest") {
-        return startExerciseAt(prev, activePlan, prev.exerciseIndex + 1, 0);
+        return startRestTarget(prev, activePlan);
       }
       return prev;
     });
@@ -596,7 +805,11 @@ export function WorkoutSessionClient({
 
   const handleCompleteCurrentSet = () => {
     updateRuntime((prev) => {
-      if (prev.stage === "warmup" || prev.stage === "cooldown") {
+      if (
+        prev.stage === "prep" ||
+        prev.stage === "warmup" ||
+        prev.stage === "cooldown"
+      ) {
         return advanceStageOnZero(prev, activePlan);
       }
       if (prev.stage === "exercise") {
@@ -617,24 +830,19 @@ export function WorkoutSessionClient({
 
       const nextExIdx = prev.exerciseIndex + 1;
       if (nextExIdx < activePlan.mainExercises.length) {
-        return startExerciseAt(
+        return enterMandatoryRest(
           { ...prev, skippedExerciseIds: nextSkipped },
-          activePlan,
-          nextExIdx,
-          0
+          "exercise",
+          nextExIdx
         );
       }
 
       if (!activePlan.cooldownSkipped && activePlan.cooldownSteps.length > 0) {
-        return {
-          ...prev,
-          skippedExerciseIds: nextSkipped,
-          stage: "cooldown",
-          cooldownIndex: 0,
-          secondsLeft: activePlan.cooldownSteps[0].durationSeconds,
-          isTimedStage: true,
-          isPaused: false,
-        };
+        return enterMandatoryRest(
+          { ...prev, skippedExerciseIds: nextSkipped },
+          "cooldown",
+          0
+        );
       }
 
       return {
@@ -695,21 +903,31 @@ export function WorkoutSessionClient({
     const hasBlockedEmptySession =
       activePlan.mainExercises.length === 0 &&
       activePlan.warmupSteps.length === 0;
+    const totalPreviewExercises =
+      (activePlan.warmupSkipped ? 0 : activePlan.warmupSteps.length) +
+      activePlan.mainExercises.length +
+      (activePlan.cooldownSkipped ? 0 : activePlan.cooldownSteps.length);
+    const coverSrc =
+      planMeta.coverImageUrl ||
+      planMeta.fallbackCoverUrl ||
+      "/images/workouts/full-body-beginner.jpg";
+    const coverFallback =
+      planMeta.fallbackCoverUrl || "/images/workouts/full-body-beginner.jpg";
 
     return (
-      <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col bg-[#0E1117] px-4 pb-10 pt-5 text-[#FFFFFF]">
+      <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col bg-[#0E1117] px-4 pb-28 pt-5 text-[#FFFFFF]">
         {/* Top Navigation */}
-        <header className="mb-5 flex items-center justify-between">
+        <header className="mb-4 flex items-center justify-between">
           <Link
             href="/dashboard"
-            className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#1A1F29] px-3 py-2 text-xs font-semibold text-white transition-colors hover:border-white/25"
+            className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#161B22] px-3 py-2 text-xs font-semibold text-white transition-colors hover:border-white/25"
           >
             <ArrowRight className="h-4 w-4" />
-            <span>العودة للوحة اليوم</span>
+            <span>العودة للرئيسية</span>
           </Link>
 
           <span className="rounded-xl border border-[#C8FF00]/30 bg-[#C8FF00]/10 px-3 py-1.5 text-xs font-bold text-[#C8FF00]">
-            معاينة قبل البدء
+            معاينة التمرين
           </span>
         </header>
 
@@ -750,94 +968,85 @@ export function WorkoutSessionClient({
           </div>
         )}
 
-        {/* Plan & Day Hero Header */}
-        <section className="mb-5 rounded-3xl border border-white/10 bg-[#1A1F29] p-5">
-          <div className="mb-3 flex flex-wrap items-center gap-2 text-[11px] font-semibold">
-            <span className="rounded-lg bg-[#C8FF00] px-2.5 py-1 font-bold text-[#0E1117]">
-              اليوم {planMeta.dayNumber}
-            </span>
-            <span className="rounded-lg border border-white/10 bg-[#0E1117] px-2.5 py-1 text-white">
-              {LEVEL_LABELS[planMeta.level] ?? planMeta.level}
-            </span>
-            {planMeta.weekPhase && (
-              <span className="rounded-lg border border-white/10 bg-[#0E1117] px-2.5 py-1 text-[#9CA3AF]">
-                {planMeta.weekPhase}
+        {/* Top Banner with Cover Image + اليوم X + المدة • عدد التمارين */}
+        <section className="mb-5 overflow-hidden rounded-3xl border border-white/10 bg-[#161B22]">
+          <div className="relative h-48 w-full overflow-hidden bg-[#0E1117]">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={coverSrc}
+              alt={workout.title}
+              onError={(e) => {
+                const img = e.currentTarget;
+                if (!img.dataset.fallbackApplied) {
+                  img.dataset.fallbackApplied = "1";
+                  img.src = coverFallback;
+                }
+              }}
+              className="h-full w-full object-cover object-top"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#161B22] via-[#0E1117]/60 to-transparent" />
+
+            <div className="absolute top-3.5 right-3.5 left-3.5 flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold">
+              <span className="font-numeric rounded-full bg-[#C8FF00] px-3 py-1 text-[#0E1117]">
+                اليوم {planMeta.dayNumber}
               </span>
-            )}
+              <span className="rounded-full border border-white/15 bg-[#0E1117]/80 px-3 py-1 text-white backdrop-blur-sm">
+                {LEVEL_LABELS[planMeta.level] ?? planMeta.level}
+              </span>
+            </div>
+
+            <div className="absolute right-4 bottom-3.5 left-4 space-y-1">
+              <p className="font-numeric text-xs font-extrabold text-[#C8FF00]">
+                {state.duration} دقيقة • {totalPreviewExercises} تمريناً
+              </p>
+              <h1 className="font-heading text-xl font-extrabold text-white">
+                {workout.title}
+              </h1>
+            </div>
           </div>
 
-          <h1 className="font-heading text-xl font-extrabold text-white">
-            {workout.title}
-          </h1>
-          <p className="mt-1 text-xs font-semibold text-[#C8FF00]">
-            {planMeta.title}
-          </p>
-          {planMeta.goalAr && (
-            <p className="mt-2 text-xs leading-relaxed text-[#9CA3AF]">
-              الهدف: {planMeta.goalAr}
-            </p>
-          )}
-
-          {/* Duration Switcher 15 / 30 / 45 */}
-          <div className="mt-4 border-t border-white/10 pt-4">
-            <div className="mb-2 flex items-center justify-between text-xs">
-              <span className="font-semibold text-[#9CA3AF]">
-                المدة التدريبية المختارة
+          <div className="space-y-3 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-[#C8FF00]">
+                {planMeta.title}
               </span>
-              {savingDuration && (
-                <span className="text-[11px] text-[#C8FF00]">جارٍ الحفظ...</span>
+              {planMeta.weekPhase && (
+                <span className="rounded-lg bg-[#0E1117] px-2.5 py-1 text-[11px] text-[#9CA3AF]">
+                  {planMeta.weekPhase}
+                </span>
               )}
             </div>
-            <div className="grid grid-cols-3 gap-2">
-              {TRAINING_DURATION_OPTIONS.map((opt) => {
-                const selected = state.duration === opt.minutes;
-                return (
-                  <button
-                    key={opt.minutes}
-                    type="button"
-                    onClick={() => void handleSelectPreviewDuration(opt.minutes)}
-                    className={`cursor-pointer rounded-2xl border p-2.5 text-center transition-colors ${
-                      selected
-                        ? "border-[#C8FF00] bg-[#C8FF00]/15 text-[#C8FF00]"
-                        : "border-white/10 bg-[#0E1117] text-white hover:border-white/25"
-                    }`}
-                  >
-                    <p className="font-numeric text-sm font-extrabold">
-                      {opt.label}
-                    </p>
-                    <p className="mt-0.5 text-[10px] text-[#9CA3AF]">
-                      {plansByDuration[opt.minutes]?.mainExercises.length ?? 0}{" "}
-                      تمارين
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+            {planMeta.goalAr && (
+              <p className="text-xs leading-relaxed text-[#9CA3AF]">
+                {planMeta.goalAr}
+              </p>
+            )}
 
-          {/* Expected Exact Session Duration Breakdown */}
-          <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl bg-[#0E1117] p-3 text-center">
-            <div>
-              <p className="text-[10px] text-[#9CA3AF]">الإحماء</p>
-              <p className="font-numeric mt-0.5 text-sm font-bold text-white">
-                {activePlan.warmupSkipped
-                  ? "متجاوز"
-                  : formatTotalLabel(activePlan.warmupTotalSeconds)}
-              </p>
-            </div>
-            <div>
-              <p className="text-[10px] text-[#9CA3AF]">التمرين + التهدئة</p>
-              <p className="font-numeric mt-0.5 text-sm font-bold text-white">
-                {formatTotalLabel(
-                  activePlan.mainEstimatedSeconds + activePlan.cooldownTotalSeconds
-                )}
-              </p>
-            </div>
-            <div>
-              <p className="text-[10px] text-[#9CA3AF]">الإجمالي المتوقع</p>
-              <p className="font-numeric mt-0.5 text-sm font-extrabold text-[#C8FF00]">
-                {formatTotalLabel(activePlan.totalEstimatedSeconds)}
-              </p>
+            {/* Expected Exact Session Duration Breakdown */}
+            <div className="grid grid-cols-3 gap-2 rounded-2xl bg-[#0E1117] p-3 text-center">
+              <div>
+                <p className="text-[10px] text-[#9CA3AF]">التسخين</p>
+                <p className="font-numeric mt-0.5 text-sm font-bold text-white">
+                  {activePlan.warmupSkipped
+                    ? "متجاوز"
+                    : formatTotalLabel(activePlan.warmupTotalSeconds)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] text-[#9CA3AF]">الأساسي + التهدئة</p>
+                <p className="font-numeric mt-0.5 text-sm font-bold text-white">
+                  {formatTotalLabel(
+                    activePlan.mainEstimatedSeconds +
+                      activePlan.cooldownTotalSeconds
+                  )}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] text-[#9CA3AF]">الوقت الفعلي</p>
+                <p className="font-numeric mt-0.5 text-sm font-extrabold text-[#C8FF00]">
+                  {formatTotalLabel(activePlan.totalEstimatedSeconds)}
+                </p>
+              </div>
             </div>
           </div>
         </section>
@@ -877,58 +1086,129 @@ export function WorkoutSessionClient({
         )}
 
         {/* Section 1: Warmup Preview */}
-        <section className="mb-4 rounded-3xl border border-white/10 bg-[#1A1F29] p-4">
+        <section className="mb-4 rounded-3xl border border-white/10 bg-[#161B22] p-4">
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Flame className="h-4 w-4 text-[#FF6B00]" />
               <h2 className="font-heading text-sm font-bold text-white">
-                1. الإحماء قبل التمرين
+                1. التسخين
               </h2>
             </div>
             <span className="font-numeric rounded-lg bg-[#0E1117] px-2.5 py-1 text-[11px] font-bold text-[#FF6B00]">
               {activePlan.warmupSkipped
-                ? "موقوف بقرار إداري"
+                ? "موقوف"
                 : `${formatClock(activePlan.warmupTotalSeconds)} (${activePlan.warmupSteps.length} حركات)`}
             </span>
           </div>
 
           {activePlan.warmupSkipped ? (
             <p className="text-xs text-[#9CA3AF]">
-              تم إيقاف مرحلة الإحماء لهذه الجلسة بقرار من الإدارة.
+              تم إيقاف مرحلة التسخين لهذه الجلسة بقرار من الإدارة.
             </p>
           ) : (
-            <div className="space-y-2">
-              {activePlan.warmupSteps.map((step, idx) => (
-                <div
-                  key={`${step.id}-${idx}`}
-                  className="flex items-center justify-between rounded-2xl border border-white/5 bg-[#0E1117] px-3.5 py-2.5 text-xs"
-                >
-                  <div>
-                    <p className="font-semibold text-white">
-                      {idx + 1}. {step.exercise.name_ar}
-                    </p>
-                    {step.substitutedFromName && (
-                      <p className="text-[10px] text-[#C8FF00]">
-                        بديل تلقائي لـ {step.substitutedFromName}
-                      </p>
+            <div className="space-y-2.5">
+              {activePlan.warmupSteps.map((step, idx) => {
+                const isExpanded = expandedPreviewId === step.id;
+                const canSwap = Boolean(step.easierAlternativeExercise);
+                return (
+                  <div
+                    key={step.id}
+                    className="overflow-hidden rounded-2xl border border-white/10 bg-[#0E1117]"
+                  >
+                    <div className="flex items-center justify-between gap-2.5 p-2.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedPreviewId(isExpanded ? null : step.id)
+                        }
+                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-right"
+                      >
+                        <PreviewMediaThumb
+                          src={step.signedVideoUrl}
+                          alt={step.exercise.name_ar}
+                        />
+                        <div className="min-w-0 space-y-1">
+                          <p className="truncate font-heading text-xs font-bold text-white sm:text-sm">
+                            {idx + 1}. {step.exercise.name_ar}
+                          </p>
+                          <p className="font-numeric text-[11px] text-[#9CA3AF]">
+                            {step.durationSeconds} ثانية
+                            {step.substitutedFromName && (
+                              <span className="mr-2 font-semibold text-[#C8FF00]">
+                                • بديل عن {step.substitutedFromName}
+                              </span>
+                            )}
+                          </p>
+                        </div>
+                      </button>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {canSwap && (
+                          <button
+                            type="button"
+                            onClick={() => toggleSwap(step.id)}
+                            title="تبديل التمرين"
+                            aria-label={`تبديل ${step.exercise.name_ar}`}
+                            className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border text-xs font-bold transition ${
+                              swappedMap[step.id]
+                                ? "border-[#C8FF00] bg-[#C8FF00]/15 text-[#C8FF00]"
+                                : "border-white/15 bg-[#161B22] text-white hover:border-[#C8FF00]/50"
+                            }`}
+                          >
+                            <ArrowLeftRight className="h-4 w-4" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedPreviewId(isExpanded ? null : step.id)
+                          }
+                          aria-label="عرض تفاصيل التمرين"
+                          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl text-[#9CA3AF] hover:text-white"
+                        >
+                          {isExpanded ? (
+                            <ChevronUp className="h-4 w-4" />
+                          ) : (
+                            <ChevronDown className="h-4 w-4" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    {isExpanded && (
+                      <div className="space-y-3 border-t border-white/10 p-3.5">
+                        <ExerciseVideoFrame
+                          src={step.signedVideoUrl}
+                          title={step.exercise.name_ar}
+                          autoPlay={false}
+                          trimStart={step.exercise.video_trim_start}
+                          trimEnd={step.exercise.video_trim_end}
+                          zoom={step.exercise.video_zoom}
+                          offsetX={step.exercise.video_offset_x}
+                          offsetY={step.exercise.video_offset_y}
+                          compact
+                          statusLabel="المعاينة صامتة قبل بدء الجلسة"
+                        />
+                        <p className="text-xs leading-relaxed text-[#9CA3AF]">
+                          {step.exercise.description_ar ||
+                            step.exercise.instructions}
+                        </p>
+                      </div>
                     )}
                   </div>
-                  <span className="font-numeric text-[#9CA3AF]">
-                    {step.durationSeconds} ث
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>
 
-        {/* Section 2: Main Exercises Preview (No Autoplay) */}
-        <section className="mb-4 rounded-3xl border border-white/10 bg-[#1A1F29] p-4">
+        {/* Section 2: Main Exercises Preview */}
+        <section className="mb-4 rounded-3xl border border-white/10 bg-[#161B22] p-4">
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Dumbbell className="h-4 w-4 text-[#C8FF00]" />
               <h2 className="font-heading text-sm font-bold text-white">
-                2. التمارين الأساسية بالترتيب
+                2. التمارين الأساسية
               </h2>
             </div>
             <span className="font-numeric rounded-lg bg-[#0E1117] px-2.5 py-1 text-[11px] font-bold text-[#C8FF00]">
@@ -945,27 +1225,31 @@ export function WorkoutSessionClient({
             <div className="space-y-2.5">
               {activePlan.mainExercises.map((item, idx) => {
                 const isExpanded = expandedPreviewId === item.configId;
+                const canSwap = Boolean(item.easierAlternativeExercise);
                 return (
                   <div
                     key={item.configId}
                     className="overflow-hidden rounded-2xl border border-white/10 bg-[#0E1117]"
                   >
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setExpandedPreviewId(isExpanded ? null : item.configId)
-                      }
-                      className="flex w-full cursor-pointer items-center justify-between gap-3 p-3.5 text-right"
-                    >
-                      <div className="flex items-start gap-3">
-                        <span className="font-numeric flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#1A1F29] text-xs font-extrabold text-[#C8FF00]">
-                          {idx + 1}
-                        </span>
-                        <div className="space-y-1">
-                          <p className="font-heading text-sm font-bold text-white">
-                            {item.exercise.name_ar}
+                    <div className="flex items-center justify-between gap-2.5 p-2.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedPreviewId(
+                            isExpanded ? null : item.configId
+                          )
+                        }
+                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-right"
+                      >
+                        <PreviewMediaThumb
+                          src={item.signedVideoUrl}
+                          alt={item.exercise.name_ar}
+                        />
+                        <div className="min-w-0 space-y-1">
+                          <p className="truncate font-heading text-xs font-bold text-white sm:text-sm">
+                            {idx + 1}. {item.exercise.name_ar}
                           </p>
-                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#9CA3AF]">
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#9CA3AF]">
                             <span className="font-numeric text-[#C8FF00]">
                               {item.sets} مجموعات ×{" "}
                               {item.reps && item.reps > 0
@@ -973,8 +1257,8 @@ export function WorkoutSessionClient({
                                 : `${item.workSeconds} ثانية`}
                             </span>
                             <span>•</span>
-                            <span>
-                              راحة {item.restBetweenSets}ث بين المجموعات
+                            <span className="font-numeric">
+                              راحة {item.restBetweenSets}ث
                             </span>
                             {item.exercise.category && (
                               <>
@@ -988,8 +1272,7 @@ export function WorkoutSessionClient({
                           </div>
                           {item.substitutedFromName && (
                             <p className="text-[11px] font-semibold text-[#C8FF00]">
-                              بديل متوافق لـ «{item.substitutedFromName}»:{" "}
-                              {item.substitutionReason}
+                              بديل عن «{item.substitutedFromName}»
                             </p>
                           )}
                           {item.exercise.needs_household_item && (
@@ -1000,15 +1283,42 @@ export function WorkoutSessionClient({
                             </p>
                           )}
                         </div>
-                      </div>
-                      <span className="shrink-0 text-[#9CA3AF]">
-                        {isExpanded ? (
-                          <ChevronUp className="h-4 w-4" />
-                        ) : (
-                          <ChevronDown className="h-4 w-4" />
+                      </button>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {canSwap && (
+                          <button
+                            type="button"
+                            onClick={() => toggleSwap(item.configId)}
+                            title="تبديل التمرين"
+                            aria-label={`تبديل ${item.exercise.name_ar}`}
+                            className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border text-xs font-bold transition ${
+                              swappedMap[item.configId]
+                                ? "border-[#C8FF00] bg-[#C8FF00]/15 text-[#C8FF00]"
+                                : "border-white/15 bg-[#161B22] text-white hover:border-[#C8FF00]/50"
+                            }`}
+                          >
+                            <ArrowLeftRight className="h-4 w-4" />
+                          </button>
                         )}
-                      </span>
-                    </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedPreviewId(
+                              isExpanded ? null : item.configId
+                            )
+                          }
+                          aria-label="عرض تفاصيل التمرين"
+                          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl text-[#9CA3AF] hover:text-white"
+                        >
+                          {isExpanded ? (
+                            <ChevronUp className="h-4 w-4" />
+                          ) : (
+                            <ChevronDown className="h-4 w-4" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
 
                     {isExpanded && (
                       <div className="space-y-3 border-t border-white/10 p-3.5">
@@ -1022,7 +1332,7 @@ export function WorkoutSessionClient({
                           offsetX={item.exercise.video_offset_x}
                           offsetY={item.exercise.video_offset_y}
                           compact
-                          statusLabel="المعاينة لا تشغّل الفيديو تلقائياً — افتح الجلسة للتشغيل"
+                          statusLabel="المعاينة صامتة قبل بدء الجلسة"
                         />
                         <p className="text-xs leading-relaxed text-[#9CA3AF]">
                           {item.exercise.description_ar ||
@@ -1039,18 +1349,18 @@ export function WorkoutSessionClient({
         </section>
 
         {/* Section 3: Cooldown Preview */}
-        <section className="mb-6 rounded-3xl border border-white/10 bg-[#1A1F29] p-4">
+        <section className="mb-6 rounded-3xl border border-white/10 bg-[#161B22] p-4">
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Wind className="h-4 w-4 text-sky-400" />
               <h2 className="font-heading text-sm font-bold text-white">
-                3. التهدئة والإطالة بعد التمرين
+                3. التهدئة والإطالة
               </h2>
             </div>
             <span className="font-numeric rounded-lg bg-[#0E1117] px-2.5 py-1 text-[11px] font-bold text-sky-300">
               {activePlan.cooldownSkipped
-                ? "موقوف بقرار إداري"
-                : `${formatTotalLabel(activePlan.cooldownTotalSeconds)} (${activePlan.cooldownSteps.length} حركات)`}
+                ? "موقوف"
+                : `${formatClock(activePlan.cooldownTotalSeconds)} (${activePlan.cooldownSteps.length} حركات)`}
             </span>
           </div>
 
@@ -1059,34 +1369,116 @@ export function WorkoutSessionClient({
               تم تجاوز التهدئة بقرار إداري في إعدادات هذه الجلسة.
             </p>
           ) : (
-            <div className="space-y-2">
-              {activePlan.cooldownSteps.map((step, idx) => (
-                <div
-                  key={`${step.id}-${idx}`}
-                  className="flex items-center justify-between rounded-2xl border border-white/5 bg-[#0E1117] px-3.5 py-2.5 text-xs"
-                >
-                  <p className="font-semibold text-white">
-                    {idx + 1}. {step.exercise.name_ar}
-                  </p>
-                  <span className="font-numeric text-[#9CA3AF]">
-                    {step.durationSeconds} ث
-                  </span>
-                </div>
-              ))}
+            <div className="space-y-2.5">
+              {activePlan.cooldownSteps.map((step, idx) => {
+                const isExpanded = expandedPreviewId === step.id;
+                const canSwap = Boolean(step.easierAlternativeExercise);
+                return (
+                  <div
+                    key={step.id}
+                    className="overflow-hidden rounded-2xl border border-white/10 bg-[#0E1117]"
+                  >
+                    <div className="flex items-center justify-between gap-2.5 p-2.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedPreviewId(isExpanded ? null : step.id)
+                        }
+                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-right"
+                      >
+                        <PreviewMediaThumb
+                          src={step.signedVideoUrl}
+                          alt={step.exercise.name_ar}
+                        />
+                        <div className="min-w-0 space-y-1">
+                          <p className="truncate font-heading text-xs font-bold text-white sm:text-sm">
+                            {idx + 1}. {step.exercise.name_ar}
+                          </p>
+                          <p className="font-numeric text-[11px] text-[#9CA3AF]">
+                            {step.durationSeconds} ثانية
+                            {step.substitutedFromName && (
+                              <span className="mr-2 font-semibold text-[#C8FF00]">
+                                • بديل عن {step.substitutedFromName}
+                              </span>
+                            )}
+                          </p>
+                        </div>
+                      </button>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {canSwap && (
+                          <button
+                            type="button"
+                            onClick={() => toggleSwap(step.id)}
+                            title="تبديل التمرين"
+                            aria-label={`تبديل ${step.exercise.name_ar}`}
+                            className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border text-xs font-bold transition ${
+                              swappedMap[step.id]
+                                ? "border-[#C8FF00] bg-[#C8FF00]/15 text-[#C8FF00]"
+                                : "border-white/15 bg-[#161B22] text-white hover:border-[#C8FF00]/50"
+                            }`}
+                          >
+                            <ArrowLeftRight className="h-4 w-4" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedPreviewId(isExpanded ? null : step.id)
+                          }
+                          aria-label="عرض تفاصيل التمرين"
+                          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl text-[#9CA3AF] hover:text-white"
+                        >
+                          {isExpanded ? (
+                            <ChevronUp className="h-4 w-4" />
+                          ) : (
+                            <ChevronDown className="h-4 w-4" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    {isExpanded && (
+                      <div className="space-y-3 border-t border-white/10 p-3.5">
+                        <ExerciseVideoFrame
+                          src={step.signedVideoUrl}
+                          title={step.exercise.name_ar}
+                          autoPlay={false}
+                          trimStart={step.exercise.video_trim_start}
+                          trimEnd={step.exercise.video_trim_end}
+                          zoom={step.exercise.video_zoom}
+                          offsetX={step.exercise.video_offset_x}
+                          offsetY={step.exercise.video_offset_y}
+                          compact
+                          statusLabel="المعاينة صامتة قبل بدء الجلسة"
+                        />
+                        <p className="text-xs leading-relaxed text-[#9CA3AF]">
+                          {step.exercise.description_ar ||
+                            step.exercise.instructions}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </section>
 
-        {/* Big Primary Start Button */}
-        <button
-          type="button"
-          disabled={hasBlockedEmptySession}
-          onClick={handleStartSession}
-          className="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[#C8FF00] px-6 py-4 text-base font-extrabold text-[#0E1117] shadow-[0_8px_28px_rgba(200,255,0,0.25)] transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
-        >
-          <Play className="h-5 w-5 fill-current" />
-          <span>ابدأ الجلسة الآن</span>
-        </button>
+        {/* Fixed Bottom Start Button (#C8FF00 «البداية») */}
+        <div className="fixed right-0 bottom-0 left-0 z-30 border-t border-white/10 bg-[#0E1117]/95 px-4 py-3 backdrop-blur-md">
+          <div className="mx-auto w-full max-w-2xl">
+            <button
+              type="button"
+              disabled={hasBlockedEmptySession}
+              onClick={handleStartSession}
+              className="flex min-h-[54px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[#C8FF00] px-6 py-3.5 text-base font-extrabold text-[#0E1117] shadow-[0_8px_28px_rgba(200,255,0,0.28)] transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <Play className="h-5 w-5 fill-current" />
+              <span>البداية</span>
+            </button>
+          </div>
+        </div>
       </main>
     );
   }
@@ -1255,10 +1647,11 @@ export function WorkoutSessionClient({
     activePlan.cooldownSteps[state.cooldownIndex] ?? null;
 
   let stageBadge = "";
-  if (state.stage === "warmup") stageBadge = "المرحلة 1 • الإحماء";
+  if (state.stage === "prep") stageBadge = "استعد للبدء";
+  else if (state.stage === "warmup") stageBadge = "المرحلة 1 • الإحماء";
   else if (state.stage === "exercise") stageBadge = "المرحلة 2 • التمرين الأساسي";
-  else if (state.stage === "set_rest") stageBadge = "راحة بين المجموعات";
-  else if (state.stage === "exercise_rest") stageBadge = "راحة بين التمارين";
+  else if (state.stage === "set_rest") stageBadge = "راحة — 30 ثانية";
+  else if (state.stage === "exercise_rest") stageBadge = "راحة — 30 ثانية";
   else if (state.stage === "cooldown") stageBadge = "المرحلة 3 • التهدئة والإطالة";
 
   // Resolve current focused media and titles
@@ -1305,46 +1698,97 @@ export function WorkoutSessionClient({
   const upcomingRestTarget = (() => {
     if (state.stage === "set_rest" && currentExercise) {
       return {
-        item: currentExercise,
-        upcomingSet: state.setIndex + 2,
-        isNextSetSameExercise: true,
+        key: `set-${currentExercise.configId}-${state.setIndex + 2}`,
+        exercise: currentExercise.exercise,
+        signedVideoUrl: currentExercise.signedVideoUrl,
+        badgeLabel: `المجموعة القادمة: ${state.setIndex + 2} من ${currentExercise.sets}`,
+        detailLabel:
+          currentExercise.reps && currentExercise.reps > 0
+            ? `${currentExercise.sets} مجموعات × ${currentExercise.reps} تكرار`
+            : `${currentExercise.sets} مجموعات × ${currentExercise.workSeconds} ثانية`,
       };
     }
-    if (state.stage === "exercise_rest" && nextExercise) {
-      return {
-        item: nextExercise,
-        upcomingSet: 1,
-        isNextSetSameExercise: false,
-      };
+
+    if (state.stage === "exercise_rest") {
+      const targetStage = state.restNextStage ?? "exercise";
+      const targetIndex =
+        state.restNextIndex !== undefined
+          ? state.restNextIndex
+          : state.exerciseIndex + 1;
+
+      if (targetStage === "warmup") {
+        const wStep = activePlan.warmupSteps[targetIndex];
+        if (wStep) {
+          return {
+            key: `wu-${wStep.id}`,
+            exercise: wStep.exercise,
+            signedVideoUrl: wStep.signedVideoUrl,
+            badgeLabel: "التالي • التسخين",
+            detailLabel: `${wStep.durationSeconds} ثانية`,
+          };
+        }
+      }
+
+      if (targetStage === "cooldown") {
+        const cStep = activePlan.cooldownSteps[targetIndex];
+        if (cStep) {
+          return {
+            key: `cd-${cStep.id}`,
+            exercise: cStep.exercise,
+            signedVideoUrl: cStep.signedVideoUrl,
+            badgeLabel: "التالي • التهدئة والإطالة",
+            detailLabel: `${cStep.durationSeconds} ثانية`,
+          };
+        }
+      }
+
+      const mItem = activePlan.mainExercises[targetIndex] ?? nextExercise;
+      if (mItem) {
+        return {
+          key: `ex-${mItem.configId}`,
+          exercise: mItem.exercise,
+          signedVideoUrl: mItem.signedVideoUrl,
+          badgeLabel: "التالي • التمرين الأساسي",
+          detailLabel:
+            mItem.reps && mItem.reps > 0
+              ? `${mItem.sets} مجموعات × ${mItem.reps} تكرار`
+              : `${mItem.sets} مجموعات × ${mItem.workSeconds} ثانية`,
+        };
+      }
     }
+
     return null;
   })();
 
   const nextPreviewTitle = (() => {
     if (state.stage === "warmup") {
       const nextW = activePlan.warmupSteps[state.warmupIndex + 1];
-      if (nextW) return `حركة الإحماء التالية: ${nextW.exercise.name_ar}`;
+      if (nextW) return `القادم: راحة 30 ثانية ثم ${nextW.exercise.name_ar}`;
       const firstEx = activePlan.mainExercises[0];
-      return firstEx
-        ? `بداية التمرين الأساسي: ${firstEx.exercise.name_ar}`
-        : "التهدئة";
-    }
-    if (state.stage === "exercise" && currentExercise) {
-      if (state.setIndex + 1 < currentExercise.sets) {
-        return `القادم: راحة ${currentExercise.restBetweenSets} ثانية ثم المجموعة ${state.setIndex + 2}`;
-      }
-      if (nextExercise) {
-        return `القادم: راحة ${currentExercise.restAfterExercise} ثانية ثم ${nextExercise.exercise.name_ar}`;
+      if (firstEx) {
+        return `القادم: راحة 30 ثانية ثم ${firstEx.exercise.name_ar}`;
       }
       const firstCd = activePlan.cooldownSteps[0];
       return firstCd
-        ? `القادم مباشرة: التهدئة (${firstCd.exercise.name_ar})`
-        : "القادم: إنهاء الجلسة";
+        ? `القادم: راحة 30 ثانية ثم ${firstCd.exercise.name_ar}`
+        : "الخطوة الأخيرة: إنهاء الجلسة";
+    }
+    if (state.stage === "exercise" && currentExercise) {
+      if (state.setIndex + 1 < currentExercise.sets) {
+        return `القادم: راحة 30 ثانية ثم المجموعة ${state.setIndex + 2}`;
+      }
+      if (nextExercise) {
+        return `القادم: راحة 30 ثانية ثم ${nextExercise.exercise.name_ar}`;
+      }
+      const firstCd = activePlan.cooldownSteps[0];
+      return firstCd
+        ? `القادم: راحة 30 ثانية ثم التهدئة (${firstCd.exercise.name_ar})`
+        : "الخطوة الأخيرة: إنهاء الجلسة";
     }
     if (state.stage === "cooldown") {
       const nextCd = activePlan.cooldownSteps[state.cooldownIndex + 1];
       return nextCd
-        ? `الإطالة التالية: ${nextCd.exercise.name_ar}`
+        ? `القادم: راحة 30 ثانية ثم ${nextCd.exercise.name_ar}`
         : "الخطوة الأخيرة: إنهاء الجلسة وتسجيل النقاط";
     }
     return null;
@@ -1401,7 +1845,38 @@ export function WorkoutSessionClient({
 
       {/* Main Active Stage Card (ONLY ONE MOVEMENT OR REST AT A TIME) */}
       <section className="my-4 flex flex-1 flex-col justify-center space-y-4">
-        {activeVideoProps ? (
+        {state.stage === "prep" ? (
+          <div className="space-y-5 rounded-3xl border border-[#C8FF00]/35 bg-[#1A1F29] p-6 text-center">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#C8FF00]/15 text-[#C8FF00]">
+              <Zap className="h-7 w-7" />
+            </div>
+            <div className="space-y-1">
+              <p className="text-xs font-bold text-[#C8FF00]">عدّ الاستعداد قبل الانطلاق</p>
+              <h1 className="font-heading text-2xl font-extrabold text-white">
+                استعد للبدء!
+              </h1>
+            </div>
+            <p className="font-numeric text-6xl font-extrabold tracking-tight text-[#C8FF00]">
+              {formatClock(state.secondsLeft)}
+            </p>
+            <div className="rounded-2xl border border-white/10 bg-[#0E1117] p-3.5 text-xs">
+              <p className="text-[#9CA3AF]">الحركة الأولى:</p>
+              <p className="mt-1 font-heading text-sm font-bold text-white">
+                {activePlan.warmupSteps[0]?.exercise.name_ar ??
+                  activePlan.mainExercises[0]?.exercise.name_ar ??
+                  "بداية التمرين"}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleCompleteCurrentSet}
+              className="flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[#C8FF00] px-5 py-3 text-sm font-extrabold text-[#0E1117]"
+            >
+              <SkipForward className="h-4 w-4" />
+              <span>تخطي العدّ والبدء الآن</span>
+            </button>
+          </div>
+        ) : activeVideoProps ? (
           <div className="space-y-4">
             {/* Muted Looping Video Frame */}
             <ExerciseVideoFrame
@@ -1532,8 +2007,8 @@ export function WorkoutSessionClient({
                   <Sparkles className="h-4 w-4" />
                   <span>
                     {state.stage === "set_rest"
-                      ? "وقت الراحة بين المجموعات"
-                      : "وقت الراحة والانتقال للتمرين التالي"}
+                      ? "راحة بين المجموعات — 30 ثانية"
+                      : "راحة — 30 ثانية"}
                   </span>
                 </span>
                 {state.isPaused && (
@@ -1560,7 +2035,7 @@ export function WorkoutSessionClient({
                   className="flex min-h-[46px] cursor-pointer items-center justify-center gap-1.5 rounded-2xl border border-[#C8FF00]/40 bg-[#0E1117] px-4 py-2.5 text-xs font-bold text-[#C8FF00] transition-colors hover:bg-[#C8FF00]/10"
                 >
                   <Plus className="h-4 w-4" />
-                  <span>+15 ثانية (زيادة وقت الراحة)</span>
+                  <span>+15 ثانية</span>
                 </button>
 
                 <button
@@ -1569,11 +2044,7 @@ export function WorkoutSessionClient({
                   className="flex min-h-[46px] cursor-pointer items-center justify-center gap-1.5 rounded-2xl bg-[#C8FF00] px-4 py-2.5 text-xs font-extrabold text-[#0E1117]"
                 >
                   <SkipForward className="h-4 w-4" />
-                  <span>
-                    {state.stage === "set_rest"
-                      ? "الانتقال إلى المجموعة التالية"
-                      : "الانتقال إلى التمرين التالي"}
-                  </span>
+                  <span>تخطي الراحة</span>
                 </button>
               </div>
             </div>
@@ -1587,47 +2058,32 @@ export function WorkoutSessionClient({
                     <span>استعد للتمرين التالي</span>
                   </span>
 
-                  {upcomingRestTarget.isNextSetSameExercise ? (
-                    <span className="font-numeric rounded-xl bg-[#0E1117] px-2.5 py-1 text-[11px] font-bold text-[#FF6B00]">
-                      المجموعة القادمة: {upcomingRestTarget.upcomingSet} من{" "}
-                      {upcomingRestTarget.item.sets}
-                    </span>
-                  ) : (
-                    <span className="font-numeric rounded-xl bg-[#0E1117] px-2.5 py-1 text-[11px] font-bold text-white">
-                      {upcomingRestTarget.item.sets} مجموعات ×{" "}
-                      {upcomingRestTarget.item.reps &&
-                      upcomingRestTarget.item.reps > 0
-                        ? `${upcomingRestTarget.item.reps} تكرار`
-                        : `${upcomingRestTarget.item.workSeconds} ثانية`}
-                    </span>
-                  )}
+                  <span className="font-numeric rounded-xl bg-[#0E1117] px-2.5 py-1 text-[11px] font-bold text-white">
+                    {upcomingRestTarget.badgeLabel}
+                  </span>
                 </div>
 
                 <div className="space-y-1">
                   <h2 className="font-heading text-lg font-extrabold text-white">
-                    {upcomingRestTarget.item.exercise.name_ar}
+                    {upcomingRestTarget.exercise.name_ar}
                   </h2>
                   <p className="font-numeric text-xs font-semibold text-[#C8FF00]">
-                    {upcomingRestTarget.item.sets} مجموعات ×{" "}
-                    {upcomingRestTarget.item.reps &&
-                    upcomingRestTarget.item.reps > 0
-                      ? `${upcomingRestTarget.item.reps} تكرار`
-                      : `${upcomingRestTarget.item.workSeconds} ثانية`}
+                    {upcomingRestTarget.detailLabel}
                   </p>
                 </div>
 
                 {/* Silent Looping Preview Video ONLY if approved video URL exists; otherwise text instructions only (no dummy image/video) */}
-                {Boolean(upcomingRestTarget.item.signedVideoUrl?.trim()) && (
+                {Boolean(upcomingRestTarget.signedVideoUrl?.trim()) && (
                   <ExerciseVideoFrame
-                    key={`rest-${state.stage}-${upcomingRestTarget.item.configId}`}
-                    src={upcomingRestTarget.item.signedVideoUrl}
-                    title={upcomingRestTarget.item.exercise.name_ar}
+                    key={`rest-${state.stage}-${upcomingRestTarget.key}`}
+                    src={upcomingRestTarget.signedVideoUrl}
+                    title={upcomingRestTarget.exercise.name_ar}
                     autoPlay={!state.isPaused}
-                    trimStart={upcomingRestTarget.item.exercise.video_trim_start}
-                    trimEnd={upcomingRestTarget.item.exercise.video_trim_end}
-                    zoom={upcomingRestTarget.item.exercise.video_zoom}
-                    offsetX={upcomingRestTarget.item.exercise.video_offset_x}
-                    offsetY={upcomingRestTarget.item.exercise.video_offset_y}
+                    trimStart={upcomingRestTarget.exercise.video_trim_start}
+                    trimEnd={upcomingRestTarget.exercise.video_trim_end}
+                    zoom={upcomingRestTarget.exercise.video_zoom}
+                    offsetX={upcomingRestTarget.exercise.video_offset_x}
+                    offsetY={upcomingRestTarget.exercise.video_offset_y}
                     compact
                   />
                 )}
@@ -1635,15 +2091,14 @@ export function WorkoutSessionClient({
                 <div className="space-y-2 rounded-2xl border border-white/10 bg-[#0E1117] p-3 text-xs leading-relaxed text-[#9CA3AF]">
                   <p className="font-bold text-white">طريقة الأداء المختصرة:</p>
                   <p>
-                    {upcomingRestTarget.item.exercise.description_ar ||
-                      upcomingRestTarget.item.exercise.instructions ||
+                    {upcomingRestTarget.exercise.description_ar ||
+                      upcomingRestTarget.exercise.instructions ||
                       "حافظ على استقامة الجذع والتنفس المنتظم والتحكم في الحركة."}
                   </p>
-                  {upcomingRestTarget.item.exercise.execution_steps &&
-                    upcomingRestTarget.item.exercise.execution_steps.length >
-                      0 && (
+                  {upcomingRestTarget.exercise.execution_steps &&
+                    upcomingRestTarget.exercise.execution_steps.length > 0 && (
                       <ol className="list-decimal space-y-1 pr-4 pt-1 text-[11px] text-[#9CA3AF]">
-                        {upcomingRestTarget.item.exercise.execution_steps
+                        {upcomingRestTarget.exercise.execution_steps
                           .slice(0, 3)
                           .map((step, idx) => (
                             <li key={idx}>{step}</li>

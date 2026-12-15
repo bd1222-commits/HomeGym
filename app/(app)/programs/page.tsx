@@ -4,6 +4,7 @@ import { ProgramsBrowserClient } from "@/components/ProgramsBrowserClient";
 import { SubscriptionPaywall } from "@/components/SubscriptionPaywall";
 import { getSubscriptionAccessState } from "@/lib/subscriptions";
 import { createClient } from "@/lib/supabase/server";
+import { normalizeTrainingDuration } from "@/lib/training/constants";
 import type { Program, ProgramDay, TrainingDuration, UserProgram } from "@/types/database";
 
 export const dynamic = "force-dynamic";
@@ -39,7 +40,7 @@ export default async function ProgramsPage() {
       supabase
         .from("profiles")
         .select(
-          "display_name, is_pro, pro_expires_at, pro_plan, trial_started_at, created_at, free_messages_used, active_program_id, selected_duration_minutes"
+          "display_name, is_pro, pro_expires_at, pro_plan, trial_started_at, created_at, free_messages_used, active_program_id, selected_duration_minutes, level"
         )
         .eq("id", user.id)
         .maybeSingle(),
@@ -63,8 +64,10 @@ export default async function ProgramsPage() {
   }
 
   const rawDur = profileRow?.selected_duration_minutes;
-  const initialDuration: TrainingDuration =
-    rawDur === 30 ? 30 : rawDur === 45 ? 45 : 15;
+  const initialDuration: TrainingDuration = normalizeTrainingDuration(
+    rawDur,
+    profileRow?.level
+  );
 
   return (
     <ProgramsBrowserClient

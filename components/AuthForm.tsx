@@ -85,9 +85,21 @@ export function AuthForm({
           return;
         }
 
-        await syncPendingOnboardingToProfile(supabase, user.id);
+        const synced = await syncPendingOnboardingToProfile(supabase, user.id);
 
         if (cancelled) return;
+        if (!synced) {
+          const { data: prof } = await supabase
+            .from("profiles")
+            .select("onboarding_completed")
+            .eq("id", user.id)
+            .maybeSingle();
+          if (prof && prof.onboarding_completed === false) {
+            router.replace("/onboarding");
+            router.refresh();
+            return;
+          }
+        }
         router.replace("/dashboard");
         router.refresh();
       } catch {
@@ -168,8 +180,11 @@ export function AuthForm({
 
         if (data.session && data.user) {
           trackAnalyticsEvent("account_created", { method: "email" });
-          await syncPendingOnboardingToProfile(supabase, data.user.id);
-          router.replace("/dashboard");
+          const synced = await syncPendingOnboardingToProfile(
+            supabase,
+            data.user.id
+          );
+          router.replace(synced ? "/dashboard" : "/onboarding");
           router.refresh();
           return;
         }
@@ -305,8 +320,14 @@ export function AuthForm({
             سجّل الآن لحفظ خطة{" "}
             <span className="font-bold text-[#C8FF00]">
               {TRACK_SHORT_LABELS[savedQuiz.track]}
-            </span>{" "}
-            باسم <span className="font-bold">{savedQuiz.display_name}</span>.
+            </span>
+            {savedQuiz.display_name ? (
+              <>
+                {" "}
+                باسم <span className="font-bold">{savedQuiz.display_name}</span>
+              </>
+            ) : null}
+            .
           </p>
         </div>
       )}

@@ -1,10 +1,13 @@
 import playerConfigData from "@/data/player_and_progression_config.json";
 import exercisesData from "@/data/exercises.json";
 import plansData from "@/data/plans_and_sessions.json";
+import { getDurationForLevel } from "@/lib/training/constants";
 import type {
   Exercise,
   ExerciseCategory,
   FitnessLevel,
+  RestrictionType,
+  SafetyTag,
   Track,
   TrainingDuration,
 } from "@/types/database";
@@ -27,6 +30,10 @@ export interface V2Exercise {
   video_license: string | null;
   easier_alternative_id: string | null;
   safety_and_common_mistakes: string;
+  safety_tags?: SafetyTag[];
+  restricted_joints?: RestrictionType[];
+  requires_jumping?: boolean;
+  impact_level?: "low" | "moderate" | "high";
 }
 
 export interface V2PlanDay {
@@ -36,24 +43,21 @@ export interface V2PlanDay {
   goal_ar: string;
   work_sec: number;
   rest_sec: number;
-  rounds: {
-    "15": number;
-    "30": number;
-    "45": number;
-  };
-  total_sec: {
-    "15": number;
-    "30": number;
-    "45": number;
-  };
+  warmup_work_sec?: number;
+  cooldown_work_sec?: number;
+  rounds: Record<string, number>;
+  total_sec: Record<string, number>;
+  warmup_ids?: string[];
   exercise_ids: string[];
+  cooldown_ids?: string[];
 }
 
 export interface V2Plan {
   id: string;
   name_ar: string;
-  goal: "muscle_gain" | "fat_loss";
+  goal: "full_body" | "fat_loss" | "muscle_gain";
   level: FitnessLevel;
+  duration_minutes: TrainingDuration;
   days: V2PlanDay[];
 }
 
@@ -99,8 +103,39 @@ export function getV2EasierAlternative(slug: string | null | undefined): V2Exerc
   return EXERCISE_BY_SLUG.get(current.easier_alternative_id) ?? null;
 }
 
-export function getV2PlanId(track: Track | string | null | undefined, level: FitnessLevel | string | null | undefined): string {
-  const safeTrack = track === "fat_loss" ? "fatloss" : "muscle";
+/**
+ * Resolves a jumping/high-impact exercise to a guaranteed non-jumping,
+ * low-impact alternative by walking `easier_alternative_id` safely.
+ */
+export function resolveV2LowImpactAlternative(
+  slug: string | null | undefined
+): V2Exercise | null {
+  const initial = getV2ExerciseBySlug(slug);
+  if (!initial) return null;
+  if (!initial.requires_jumping) return initial;
+
+  let current: V2Exercise = initial;
+  const visited = new Set<string>([current.id]);
+  for (let hop = 0; hop < 4; hop++) {
+    const altId = current.easier_alternative_id;
+    if (!altId || visited.has(altId)) break;
+    const next: V2Exercise | undefined = EXERCISE_BY_SLUG.get(altId);
+    if (!next) break;
+    visited.add(next.id);
+    current = next;
+    if (!current.requires_jumping) {
+      return current;
+    }
+  }
+
+  return current.requires_jumping ? null : current;
+}
+
+export function getV2PlanId(
+  track: Track | string | null | undefined,
+  level: FitnessLevel | string | null | undefined
+): string {
+  const safeTrack = track === "fat_loss" ? "fatloss" : "fullbody";
   const safeLevel =
     level === "intermediate" || level === "advanced" ? level : "beginner";
   return `plan_${safeTrack}_${safeLevel}`;
@@ -108,7 +143,12 @@ export function getV2PlanId(track: Track | string | null | undefined, level: Fit
 
 export function getV2Plan(planId: string | null | undefined): V2Plan | null {
   if (!planId) return null;
-  return PLAN_BY_ID.get(planId) ?? null;
+  if (PLAN_BY_ID.has(planId)) return PLAN_BY_ID.get(planId) ?? null;
+  if (planId.startsWith("plan_muscle_")) {
+    const mapped = planId.replace("plan_muscle_", "plan_fullbody_");
+    return PLAN_BY_ID.get(mapped) ?? null;
+  }
+  return null;
 }
 
 export function getV2PlanForTrackAndLevel(
@@ -135,22 +175,72 @@ export function mapDifficultyArToLevel(difficultyAr: string): FitnessLevel {
   return "beginner";
 }
 
+const WARMUP_SLUGS = new Set([
+  "arm-circles-clockwise",
+  "arm-scissors",
+  "arm-swings-lateral-steps",
+  "torso-twist",
+  "trunk-rotation",
+  "standing-side-bend",
+  "claps-over-head",
+  "single-leg-hip-rotation",
+]);
+
+const COOLDOWN_SLUGS = new Set([
+  "childs-pose",
+  "forward-bend",
+  "quad-stretch-wall",
+  "calf-stretch",
+  "shoulder-stretch",
+  "triceps-stretch",
+  "standing-biceps-stretch",
+]);
+
 export function inferCategoryFromV2Slug(slug: string, exType: string): ExerciseCategory {
-  if (slug.startsWith("ex_warmup_")) return "warmup";
-  if (slug.startsWith("ex_cool_") || slug.startsWith("ex_mob_")) return "cooldown";
-  if (slug.startsWith("ex_chest_")) return "chest";
-  if (slug.startsWith("ex_back_")) return "back";
-  if (slug.startsWith("ex_shld_")) return "shoulders";
-  if (slug.startsWith("ex_core_")) return "core";
-  if (slug.startsWith("ex_legs_")) return "legs";
-  if (slug.startsWith("ex_glutes_")) return "glutes_hamstrings";
-  if (slug.startsWith("ex_cardio_")) return "cardio";
-  if (slug.startsWith("ex_full_")) return "full_body";
-  if (slug.startsWith("ex_arms_")) {
-    return slug.includes("tricep") ? "triceps" : "biceps";
+  if (WARMUP_SLUGS.has(slug) || exType === "إحماء") return "warmup";
+  if (COOLDOWN_SLUGS.has(slug) || exType === "تهدئة" || exType === "مرونة") return "cooldown";
+  if (slug.includes("push-up")) {
+    return slug.includes("pike") ? "shoulders" : "chest";
   }
-  if (exType === "إحماء") return "warmup";
-  if (exType === "تهدئة" || exType === "مرونة") return "cooldown";
+  if (slug.includes("triceps")) return "triceps";
+  if (slug.includes("curl")) return "biceps";
+  if (slug.includes("rhomboid") || slug.includes("back-bow")) return "back";
+  if (slug.includes("shoulder") || slug.includes("plank-to-pike")) return "shoulders";
+  if (
+    slug.includes("plank") ||
+    slug.includes("crunch") ||
+    slug.includes("oblique") ||
+    slug.includes("twist") ||
+    slug.includes("dead-bug") ||
+    slug.includes("leg-raises") ||
+    slug.includes("heel-touch") ||
+    slug.includes("flutter-kicks") ||
+    slug.includes("frog-press")
+  ) {
+    return "core";
+  }
+  if (
+    slug.includes("glute") ||
+    slug.includes("donkey-kicks") ||
+    slug.includes("butt-bridge") ||
+    slug.includes("hip-hinge") ||
+    slug.includes("deadlift")
+  ) {
+    return "glutes_hamstrings";
+  }
+  if (slug.includes("squat") || slug.includes("lunge") || slug.includes("calf")) {
+    return "legs";
+  }
+  if (
+    slug.includes("stepping") ||
+    slug.includes("jacks") ||
+    slug.includes("climber") ||
+    slug.includes("hooks") ||
+    slug.includes("jumps") ||
+    slug.includes("high-knee")
+  ) {
+    return "cardio";
+  }
   if (exType === "لياقة") return "cardio";
   return "full_body";
 }
@@ -185,7 +275,7 @@ export function toDbExerciseShape(
       override?.execution_steps && override.execution_steps.length > 0
         ? override.execution_steps
         : v2Ex.steps,
-    safety_tags: override?.safety_tags ?? [],
+    safety_tags: override?.safety_tags ?? v2Ex.safety_tags ?? [],
     target_muscle: override?.target_muscle ?? v2Ex.primary_muscle,
     secondary_muscles:
       override?.secondary_muscles && override.secondary_muscles.length > 0
@@ -195,6 +285,9 @@ export function toDbExerciseShape(
     movement_type: override?.movement_type ?? v2Ex.exercise_type,
     equipment: override?.equipment ?? v2Ex.equipment,
     common_mistakes: override?.common_mistakes ?? v2Ex.safety_and_common_mistakes,
+    restricted_joints: override?.restricted_joints ?? v2Ex.restricted_joints ?? [],
+    requires_jumping: override?.requires_jumping ?? v2Ex.requires_jumping ?? false,
+    impact_level: override?.impact_level ?? v2Ex.impact_level ?? "low",
     easier_alternative_id:
       override?.easier_alternative_id ?? v2Ex.easier_alternative_id,
     video_license: override?.video_license ?? v2Ex.video_license,
@@ -219,6 +312,8 @@ export interface DeterministicSliceResult {
   prepSeconds: number;
   workSeconds: number;
   restSeconds: number;
+  warmupWorkSeconds: number;
+  cooldownWorkSeconds: number;
   mainRounds: number;
   warmupSlugs: string[];
   mainSlugs: string[];
@@ -227,8 +322,9 @@ export interface DeterministicSliceResult {
 }
 
 /**
- * 100% deterministic session generator from JSON rules (no Math.random).
- * Identical plan + duration + day always produces the identical exercise list and order.
+ * 100% deterministic session generator from v3 JSON rules (no Math.random).
+ * Each plan is tied automatically to its level duration (20 / 40 / 60m),
+ * while also supporting previewing any duration cleanly.
  */
 export function sliceV2SessionDeterministic(
   track: Track | string | null | undefined,
@@ -239,8 +335,8 @@ export function sliceV2SessionDeterministic(
   const { plan, day } = getV2PlanDay(track, level, dayNumber);
   if (!day) return null;
 
-  const prepSeconds = V2_PLAYER_CONFIG.prep_duration_sec;
-  const restSeconds = day.rest_sec || V2_PLAYER_CONFIG.default_rest_duration_sec;
+  const prepSeconds = V2_PLAYER_CONFIG.prep_duration_sec; // 10s
+  const restSeconds = day.rest_sec || V2_PLAYER_CONFIG.default_rest_duration_sec; // 30s
 
   if (day.type === "rest") {
     return {
@@ -252,6 +348,8 @@ export function sliceV2SessionDeterministic(
       prepSeconds,
       workSeconds: 0,
       restSeconds: 0,
+      warmupWorkSeconds: 0,
+      cooldownWorkSeconds: 0,
       mainRounds: 0,
       warmupSlugs: [],
       mainSlugs: [],
@@ -260,71 +358,53 @@ export function sliceV2SessionDeterministic(
     };
   }
 
-  if (day.type === "active_recovery") {
-    const sliceEnd = durationMinutes === 45 ? 6 : 5;
-    const rounds =
-      durationMinutes === 15
-        ? day.rounds["15"] || V2_DURATION_TEMPLATES["15"].recovery_rounds
-        : durationMinutes === 30
-          ? day.rounds["30"] || V2_DURATION_TEMPLATES["30"].recovery_rounds
-          : day.rounds["45"] || V2_DURATION_TEMPLATES["45"].recovery_rounds;
+  const durKey = String(durationMinutes) as "20" | "40" | "60";
+  const tmpl = V2_DURATION_TEMPLATES[durKey] ?? V2_DURATION_TEMPLATES[String(getDurationForLevel(level)) as "20" | "40" | "60"];
 
-    return {
-      plan,
-      day,
-      durationMinutes,
-      isRestDay: false,
-      isActiveRecovery: true,
-      prepSeconds,
-      workSeconds: day.work_sec || 30,
-      restSeconds,
-      mainRounds: rounds,
-      warmupSlugs: [],
-      mainSlugs: day.exercise_ids.slice(0, sliceEnd),
-      cooldownSlugs: [],
-      totalExpectedSeconds: day.total_sec[String(durationMinutes) as "15" | "30" | "45"] ?? 0,
-    };
-  }
+  const warmupWorkSeconds = day.warmup_work_sec ?? tmpl.warmup_work_sec;
+  const cooldownWorkSeconds = day.cooldown_work_sec ?? tmpl.cooldown_work_sec;
+  const mainRounds = day.rounds?.[durKey] ?? tmpl.main_rounds;
+  const workSeconds = day.work_sec || tmpl.work_sec;
 
-  // Regular training day deterministic slice
-  const durKey = String(durationMinutes) as "15" | "30" | "45";
-  const mainRounds = day.rounds[durKey];
-  let warmupSlugs: string[] = [];
-  let mainSlugs: string[] = [];
-  let cooldownSlugs: string[] = [];
+  const warmupSlugs =
+    day.warmup_ids && day.warmup_ids.length > 0
+      ? day.warmup_ids.slice(0, tmpl.warmup_count)
+      : [...tmpl.warmup_ids];
 
-  if (durationMinutes === 15) {
-    warmupSlugs = [...V2_DURATION_TEMPLATES["15"].warmup_ids];
-    mainSlugs = day.exercise_ids.slice(0, 3);
-    cooldownSlugs = [...V2_DURATION_TEMPLATES["15"].cooldown_ids];
-  } else if (durationMinutes === 30) {
-    warmupSlugs = [...V2_DURATION_TEMPLATES["30"].warmup_ids];
-    mainSlugs = day.exercise_ids.slice(0, 5);
-    cooldownSlugs = [...V2_DURATION_TEMPLATES["30"].cooldown_ids];
-  } else {
-    warmupSlugs = [...V2_DURATION_TEMPLATES["45"].warmup_ids];
-    if (day.work_sec >= V2_DURATION_TEMPLATES["45"].high_work_mode_min_work_sec) {
-      mainSlugs = day.exercise_ids.slice(0, 7);
-      cooldownSlugs = [...V2_DURATION_TEMPLATES["45"].high_work_mode.cooldown_ids];
-    } else {
-      mainSlugs = day.exercise_ids.slice(0, 6);
-      cooldownSlugs = [...V2_DURATION_TEMPLATES["45"].standard_mode.cooldown_ids];
-    }
-  }
+  const mainSlugs = day.exercise_ids.slice(0, Math.min(day.exercise_ids.length, tmpl.main_exercise_count));
+
+  const cooldownSlugs =
+    day.cooldown_ids && day.cooldown_ids.length > 0
+      ? day.cooldown_ids.slice(0, tmpl.cooldown_count)
+      : [...tmpl.cooldown_ids];
+
+  const totalSets = mainSlugs.length * mainRounds;
+  const computedMain =
+    totalSets > 0
+      ? totalSets * workSeconds + Math.max(0, totalSets - 1) * restSeconds
+      : 0;
+  const totalExpectedSeconds =
+    day.total_sec?.[durKey] ??
+    prepSeconds +
+      warmupSlugs.length * warmupWorkSeconds +
+      computedMain +
+      cooldownSlugs.length * cooldownWorkSeconds;
 
   return {
     plan,
     day,
     durationMinutes,
     isRestDay: false,
-    isActiveRecovery: false,
+    isActiveRecovery: day.type === "active_recovery",
     prepSeconds,
-    workSeconds: day.work_sec,
+    workSeconds,
     restSeconds,
+    warmupWorkSeconds,
+    cooldownWorkSeconds,
     mainRounds,
     warmupSlugs,
     mainSlugs,
     cooldownSlugs,
-    totalExpectedSeconds: day.total_sec[durKey] ?? 0,
+    totalExpectedSeconds,
   };
 }

@@ -1,3 +1,5 @@
+import type { WorkoutCoverOverrides } from "@/lib/training/covers";
+
 export const LANDING_MEDIA_BUCKET = "landing-media";
 
 export type LandingSectionId =
@@ -118,6 +120,7 @@ export interface CmsContent {
   termsContent: string;
   privacyContent: string;
   landingConfig: LandingPageConfig;
+  workoutCovers?: WorkoutCoverOverrides;
 }
 
 export const DEFAULT_LANDING_CONFIG: LandingPageConfig = {
@@ -135,7 +138,7 @@ export const DEFAULT_LANDING_CONFIG: LandingPageConfig = {
     badge: "منصة لياقة منزلية عربية متكاملة بدون معدات",
     title: "جيمك المنزلي المتكامل — ابْنِ عضلاتك أو اخسر وزنك من غرفتك",
     subtitle:
-      "خطط تدريبية عملية لمدة 30 يوماً بوزن الجسم فقط، بمدد 15 أو 30 أو 45 دقيقة يومياً، مع إحماء منظم وتهدئة وحماية لقيود مفاصلك.",
+      "خطط تدريبية عملية لمدة 30 يوماً بوزن الجسم فقط، بمدد 20 أو 40 أو 60 دقيقة يومياً حسب مستواك، مع إحماء وتهدئة وحماية لمفاصلك.",
     primaryCtaText: "ابدأ الاختبار الآن",
     secondaryCtaText: "تسجيل الدخول",
     loginPromptText: "لديك حساب بالفعل؟",
@@ -195,7 +198,7 @@ export const DEFAULT_LANDING_CONFIG: LandingPageConfig = {
       {
         title: "يحصل على خطة تدريب مناسبة له",
         description:
-          "تُجهّز لك خطة 30 يوماً بوزن الجسم مع توزيع أيام التدريب والراحة ومدة 15 أو 30 أو 45 دقيقة وبدائل متوافقة مع قيودك.",
+          "تُجهّز لك خطة 30 يوماً بوزن الجسم (20 دقيقة للمبتدئ، 40 للمتوسط، 60 للمتقدم) مع أيام استشفاء وبدائل متوافقة مع قيودك.",
       },
       {
         title: "يبدأ التمارين ويتابع تقدمه وإنجازاته",
@@ -207,7 +210,7 @@ export const DEFAULT_LANDING_CONFIG: LandingPageConfig = {
   goals: {
     title: "اختر هدفك التدريبي",
     subtitle: "مساران مصممان خصيصاً للتدريب المنزلي دون أجهزة أو أوزان",
-    muscleTitle: "بناء العضلات",
+    muscleTitle: "الجسم بالكامل",
     muscleBadge: "قوة وشد بوزن الجسم",
     muscleDesc:
       "برامج مقاومة منزلية مركزة لتقوية العضلات وتطوير التحكم الحركي عبر 3 مستويات.",
@@ -235,8 +238,8 @@ export const DEFAULT_LANDING_CONFIG: LandingPageConfig = {
         description: "برامج منظمة بموجات تقدم أسبوعية وأيام استشفاء واضحة.",
       },
       {
-        title: "خيارات 15 و30 و45 دقيقة",
-        description: "تبديل مرن لمدة الجلسة دون فقدان توازن التمرين.",
+        title: "مدد تلقائية حسب مستواك (20، 40، 60 دقيقة)",
+        description: "تضبط الخطة مدة الجلسة تلقائياً: 20 دقيقة للمبتدئ، 40 للمتوسط، و60 للمتقدم.",
       },
       {
         title: "تمارين منزلية بدون معدات",
@@ -329,7 +332,7 @@ export const DEFAULT_CMS_CONTENT: CmsContent = {
     },
     {
       q: "هل يمكنني تغيير مدة التدريب؟",
-      a: "نعم، يمكنك التبديل بين مدد 15 و30 و45 دقيقة في أي وقت من لوحة «تمرينك اليوم» أو البرامج أو شاشة معاينة التمرين قبل البدء.",
+      a: "نعم، مدة الجلسة ترتبط تلقائياً بمستواك (20 دقيقة للمبتدئ، 40 دقيقة للمتوسط، و60 دقيقة للمتقدم) ويمكنك تعديل مستواك في أي وقت.",
     },
     {
       q: "هل يمكنني تعديل خطتي؟",
@@ -349,4 +352,5 @@ export const DEFAULT_CMS_CONTENT: CmsContent = {
   privacyContent:
     "نحترم خصوصيتك في HomeGym: بيانات القياسات الصحية الخاصة بك تظل مرئية لك وحدك ولا تظهر في التصنيف أو المجتمع، وتُستخدم بيانات الخطة لتحسين تجربتك التدريبية فقط.",
   landingConfig: DEFAULT_LANDING_CONFIG,
+  workoutCovers: {},
 };

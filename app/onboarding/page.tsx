@@ -3,8 +3,9 @@ import { BrandLogo } from "@/components/BrandLogo";
 import { OnboardingQuiz } from "@/components/OnboardingQuiz";
 
 export const metadata: Metadata = {
-  title: "صمّم خطتك في 60 ثانية",
-  description: "اختبار سريع من 6 أسئلة لتصميم خطة التمرين المنزلية المناسبة لك.",
+  title: "صمّم خطتك الشخصية",
+  description:
+    "اختبار تفاعلي موحد لتخصيص هدفك (التخسيس أو الجسم بالكامل) ومستواك والبدائل المناسبة لك.",
 };
 
 export default function OnboardingPage() {

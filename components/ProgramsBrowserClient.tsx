@@ -16,7 +16,10 @@ import {
 } from "lucide-react";
 import { LEVEL_LABELS, TRACK_SHORT_LABELS } from "@/lib/onboarding";
 import { createClient } from "@/lib/supabase/client";
-import { TRAINING_DURATION_OPTIONS } from "@/lib/training/constants";
+import {
+  getDurationForLevel,
+  TRAINING_DURATION_OPTIONS,
+} from "@/lib/training/constants";
 import type {
   Program,
   ProgramDay,
@@ -123,7 +126,14 @@ export function ProgramsBrowserClient({
         ];
       });
 
-      setFeedback(`تم تفعيل برنامج "${program.title}" كبرنامجك الحالي.`);
+      const levelDur = getDurationForLevel(program.level);
+      setSelectedDuration(levelDur);
+      await supabase
+        .from("profiles")
+        .update({ selected_duration_minutes: levelDur })
+        .eq("id", userId);
+
+      setFeedback(`تم تفعيل برنامج "${program.title}" (${levelDur} دقيقة) كبرنامجك الحالي.`);
       router.refresh();
     } catch (err) {
       setErrorMsg(

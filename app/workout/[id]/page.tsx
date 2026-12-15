@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { Sparkles } from "lucide-react";
 import { SubscriptionPaywall } from "@/components/SubscriptionPaywall";
 import { WorkoutSessionClient } from "@/components/WorkoutSessionClient";
+import { getPublishedCmsSettings } from "@/lib/cms";
 import { canAccessWorkoutDay, getSubscriptionAccessState } from "@/lib/subscriptions";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
@@ -13,13 +14,21 @@ import {
   type ResolvedSessionPlan,
 } from "@/lib/training/alternatives";
 import { batchSignTrainingVideos } from "@/lib/training/storage";
+import { getDurationForLevel } from "@/lib/training/constants";
+import {
+  DEFAULT_WORKOUT_COVERS,
+  getWorkoutCoverKey,
+  resolveWorkoutCoverUrl,
+} from "@/lib/training/covers";
 import {
   cleanVideoUrl,
   getV2EasierAlternative,
   getV2ExerciseBySlug,
+  inferCategoryFromV2Slug,
+  resolveV2LowImpactAlternative,
   sliceV2SessionDeterministic,
   toDbExerciseShape,
-  V2_PLAYER_CONFIG,
+  V2_EXERCISES,
 } from "@/lib/training/v2";
 import type {
   CooldownRoutineExercise,
@@ -43,30 +52,16 @@ export const metadata: Metadata = {
 
 interface WorkoutPageProps {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ duration?: string }>;
-}
-
-function parseDurationParam(
-  raw: string | undefined,
-  fallback?: number | null
-): TrainingDuration {
-  if (raw === "15") return 15;
-  if (raw === "30") return 30;
-  if (raw === "45") return 45;
-  if (fallback === 30) return 30;
-  if (fallback === 45) return 45;
-  return 15;
 }
 
 export default async function WorkoutPage({
   params,
-  searchParams,
 }: WorkoutPageProps) {
   if (!getSupabaseEnv()) {
     redirect("/auth");
   }
 
-  const [{ id }, sp] = await Promise.all([params, searchParams]);
+  const { id } = await params;
   const supabase = await createClient();
   const {
     data: { user },
@@ -164,6 +159,7 @@ export default async function WorkoutPage({
 
   // Load training context cleanly in parallel
   const [
+    cms,
     { data: settingsData },
     { data: workoutExercisesData },
     { data: legacyExercisesData },
@@ -174,6 +170,7 @@ export default async function WorkoutPage({
     { data: fallbackCooldownData },
     { data: enrollmentData },
   ] = await Promise.all([
+    getPublishedCmsSettings(),
     supabase.from("training_settings").select("*").limit(1).maybeSingle(),
     supabase
       .from("workout_exercises")
@@ -199,7 +196,9 @@ export default async function WorkoutPage({
       .eq("status", "active"),
     supabase
       .from("programs")
-      .select("id, title, goal_ar, description, track, level, default_warmup_id, default_cooldown_id")
+      .select(
+        "id, title, goal_ar, description, thumbnail_url, track, level, default_warmup_id, default_cooldown_id"
+      )
       .eq("track", workout.track)
       .eq("level", workout.level)
       .limit(1)
@@ -234,6 +233,7 @@ export default async function WorkoutPage({
     | "title"
     | "goal_ar"
     | "description"
+    | "thumbnail_url"
     | "track"
     | "level"
     | "default_warmup_id"
@@ -314,12 +314,46 @@ export default async function WorkoutPage({
     return sbRow;
   };
 
-  const resolveEasierAlt = (
-    slug: string
+  const resolveSwapAlt = (
+    slug: string,
+    group: "warmup" | "cooldown" | "main",
+    usedSlugs: Set<string>,
+    seedIdx: number
   ): { altEx: Exercise | null; altVideoUrl: string | null } => {
-    const v2Alt = getV2EasierAlternative(slug);
-    if (!v2Alt) return { altEx: null, altVideoUrl: null };
-    const altDb = toDbExerciseShape(v2Alt, exerciseBySlug.get(v2Alt.id) ?? null);
+    const currentV2 = getV2ExerciseBySlug(slug);
+    const v2Alt = currentV2?.requires_jumping
+      ? resolveV2LowImpactAlternative(slug)
+      : getV2EasierAlternative(slug);
+    if (v2Alt && v2Alt.id !== slug) {
+      const altDb = toDbExerciseShape(v2Alt, exerciseBySlug.get(v2Alt.id) ?? null);
+      return { altEx: altDb, altVideoUrl: resolveVideoForExercise(altDb) };
+    }
+
+    const candidates = V2_EXERCISES.filter((candidate) => {
+      if (candidate.id === slug) return false;
+      const cat = inferCategoryFromV2Slug(candidate.id, candidate.exercise_type);
+      if (group === "warmup") return cat === "warmup";
+      if (group === "cooldown") return cat === "cooldown";
+      if (cat === "warmup" || cat === "cooldown") return false;
+      const isFatLoss = candidate.exercise_type === "لياقة";
+      const matchesTrack = workout.track === "fat_loss" ? isFatLoss : !isFatLoss;
+      return matchesTrack && !usedSlugs.has(candidate.id);
+    });
+
+    const fallbackPool =
+      candidates.length > 0
+        ? candidates
+        : V2_EXERCISES.filter((c) => {
+            if (c.id === slug) return false;
+            const cat = inferCategoryFromV2Slug(c.id, c.exercise_type);
+            if (group === "warmup") return cat === "warmup";
+            if (group === "cooldown") return cat === "cooldown";
+            return cat !== "warmup" && cat !== "cooldown";
+          });
+
+    if (fallbackPool.length === 0) return { altEx: null, altVideoUrl: null };
+    const picked = fallbackPool[seedIdx % fallbackPool.length];
+    const altDb = toDbExerciseShape(picked, exerciseBySlug.get(picked.id) ?? null);
     return { altEx: altDb, altVideoUrl: resolveVideoForExercise(altDb) };
   };
 
@@ -339,12 +373,13 @@ export default async function WorkoutPage({
     enrollment?.mobility_restrictions ?? []
   );
 
-  const initialDuration = parseDurationParam(
-    sp.duration,
-    enrollment?.selected_duration_minutes ?? profile?.selected_duration_minutes
-  );
+  // Duration is strictly linked to the workout/plan level (20=beginner, 40=intermediate, 60=advanced)
+  const initialDuration: TrainingDuration = getDurationForLevel(workout.level);
+  const enforceNoJumping =
+    activeRestrictions.includes("jumping") ||
+    (profile?.safety_tags ?? []).includes("no_jumping");
 
-  const durations: TrainingDuration[] = [15, 30, 45];
+  const durations: TrainingDuration[] = [20, 40, 60];
   const plansByDuration = Object.fromEntries(
     durations.map((dur): [TrainingDuration, ResolvedSessionPlan] => {
       const v2Slice = sliceV2SessionDeterministic(
@@ -355,16 +390,25 @@ export default async function WorkoutPage({
       );
 
       if (v2Slice && !v2Slice.isRestDay) {
+        const warmupSet = new Set(v2Slice.warmupSlugs);
+        const mainSet = new Set(v2Slice.mainSlugs);
+        const cooldownSet = new Set(v2Slice.cooldownSlugs);
+
         const warmupSteps = v2Slice.warmupSlugs
           .map((slug, idx) => {
             const ex = resolveBySlug(slug);
             if (!ex) return null;
-            const { altEx, altVideoUrl } = resolveEasierAlt(slug);
+            const { altEx, altVideoUrl } = resolveSwapAlt(
+              slug,
+              "warmup",
+              warmupSet,
+              idx
+            );
             return {
               id: `v2-wu-${dur}-${idx}-${slug}`,
               exercise: ex,
               prepSeconds: v2Slice.prepSeconds,
-              durationSeconds: V2_PLAYER_CONFIG.warmup_fixed_work_sec,
+              durationSeconds: v2Slice.warmupWorkSeconds,
               substitutedFromName: null,
               signedVideoUrl: resolveVideoForExercise(ex),
               easierAlternativeExercise: altEx,
@@ -375,25 +419,48 @@ export default async function WorkoutPage({
 
         const mainExercises = v2Slice.mainSlugs
           .map((slug, idx) => {
-            const ex = resolveBySlug(slug);
-            if (!ex) return null;
-            const { altEx, altVideoUrl } = resolveEasierAlt(slug);
+            const origEx = resolveBySlug(slug);
+            if (!origEx) return null;
+
+            const lowImpactV2 =
+              enforceNoJumping && origEx.requires_jumping
+                ? resolveV2LowImpactAlternative(slug)
+                : null;
+            const lowImpactDb = lowImpactV2
+              ? toDbExerciseShape(
+                  lowImpactV2,
+                  exerciseBySlug.get(lowImpactV2.id) ?? null
+                )
+              : null;
+
+            const activeEx = lowImpactDb ?? origEx;
+            const substitutedFromName = lowImpactDb ? origEx.name_ar : null;
+            const substitutionReason = lowImpactDb
+              ? "بديل منخفض التأثير بدون قفز"
+              : null;
+
+            const { altEx, altVideoUrl } = resolveSwapAlt(
+              activeEx.slug ?? slug,
+              "main",
+              mainSet,
+              idx
+            );
             return {
               configId: `v2-main-${dur}-${idx}-${slug}`,
-              originalExercise: ex,
-              exercise: ex,
+              originalExercise: origEx,
+              exercise: activeEx,
               sets: v2Slice.mainRounds,
               reps: null,
               prepSeconds: v2Slice.prepSeconds,
               workSeconds: v2Slice.workSeconds,
               restBetweenSets: v2Slice.restSeconds,
               restAfterExercise: v2Slice.restSeconds,
-              substitutedFromName: null,
-              substitutionReason: null,
-              changeType: null,
+              substitutedFromName,
+              substitutionReason,
+              changeType: lowImpactDb ? ("easier_regression" as const) : null,
               excluded: false,
               excludedReason: null,
-              signedVideoUrl: resolveVideoForExercise(ex),
+              signedVideoUrl: resolveVideoForExercise(activeEx),
               easierAlternativeExercise: altEx,
               easierAlternativeVideoUrl: altVideoUrl,
             };
@@ -404,12 +471,17 @@ export default async function WorkoutPage({
           .map((slug, idx) => {
             const ex = resolveBySlug(slug);
             if (!ex) return null;
-            const { altEx, altVideoUrl } = resolveEasierAlt(slug);
+            const { altEx, altVideoUrl } = resolveSwapAlt(
+              slug,
+              "cooldown",
+              cooldownSet,
+              idx
+            );
             return {
               id: `v2-cd-${dur}-${idx}-${slug}`,
               exercise: ex,
               prepSeconds: v2Slice.prepSeconds,
-              durationSeconds: V2_PLAYER_CONFIG.cooldown_fixed_work_sec,
+              durationSeconds: v2Slice.cooldownWorkSeconds,
               substitutedFromName: null,
               signedVideoUrl: resolveVideoForExercise(ex),
               easierAlternativeExercise: altEx,
@@ -498,6 +570,15 @@ export default async function WorkoutPage({
     );
   }
 
+  const fallbackCoverUrl =
+    DEFAULT_WORKOUT_COVERS[getWorkoutCoverKey(workout.track, workout.level)];
+  const coverImageUrl = resolveWorkoutCoverUrl(
+    workout.track,
+    workout.level,
+    cms.workoutCovers,
+    matchedProgram?.thumbnail_url
+  );
+
   return (
     <WorkoutSessionClient
       userId={user.id}
@@ -507,7 +588,9 @@ export default async function WorkoutPage({
       planMeta={{
         title:
           matchedProgram?.title ??
-          (workout.track === "muscle" ? "خطة بناء العضلات" : "خطة خسارة الوزن"),
+          (workout.track === "fat_loss"
+            ? "خطة التخسيس وحرق الدهون"
+            : "خطة الجسم بالكامل وبناء العضلات"),
         goalAr:
           matchedProgram?.goal_ar ??
           matchedProgram?.description ??
@@ -515,6 +598,8 @@ export default async function WorkoutPage({
         level: workout.level,
         dayNumber: workout.day_number,
         weekPhase: workout.week_phase ?? null,
+        coverImageUrl,
+        fallbackCoverUrl,
       }}
     />
   );

@@ -13,6 +13,7 @@ import {
   Film,
   Flame,
   GripVertical,
+  Image as ImageIcon,
   Loader2,
   MoreVertical,
   Plus,
@@ -24,10 +25,13 @@ import {
   X,
 } from "lucide-react";
 import { ExerciseVideoFrame } from "@/components/ExerciseVideoFrame";
+import { AdminExerciseVideosSection } from "@/components/admin/AdminExerciseVideosSection";
 import { AdminVideoEditorModal } from "@/components/admin/AdminVideoEditorModal";
+import { AdminWorkoutCoversSection } from "@/components/admin/AdminWorkoutCoversSection";
 import { TrainingPlansTab } from "@/components/admin/TrainingPlansTab";
 import { TrainingRoutinesAndRestTab } from "@/components/admin/TrainingRoutinesAndRestTab";
 import { LEVEL_LABELS } from "@/lib/onboarding";
+import type { WorkoutCoverOverrides } from "@/lib/training/covers";
 import {
   CATEGORY_LABEL_MAP,
   EXERCISE_CATEGORIES,
@@ -97,6 +101,7 @@ interface TrainingHubClientProps {
   initialCooldownItems: CooldownRoutineExercise[];
   initialAlternatives: ExerciseAlternativeRow[];
   initialSettings: TrainingSettings | null;
+  initialWorkoutCovers: WorkoutCoverOverrides;
 }
 
 const PAGE_SIZE = 15;
@@ -121,10 +126,17 @@ export function TrainingHubClient({
   initialCooldownItems,
   initialAlternatives,
   initialSettings,
+  initialWorkoutCovers,
 }: TrainingHubClientProps) {
   const [activeTab, setActiveTab] = useState<
-    "library" | "plans" | "warmup" | "cooldown" | "alternatives"
-  >("library");
+    | "covers"
+    | "videos"
+    | "library"
+    | "plans"
+    | "warmup"
+    | "cooldown"
+    | "alternatives"
+  >("covers");
 
   const [exercises, setExercises] = useState<Exercise[]>(initialExercises);
   const [signedMap, setSignedMap] =
@@ -664,10 +676,16 @@ export function TrainingHubClient({
       {/* Navigation Tabs */}
       <div className="flex flex-wrap gap-2">
         {[
-          { key: "library", label: "مكتبة التمارين والفيديوهات", icon: Dumbbell },
-          { key: "plans", label: "الخطط والمدد (15/30/45)", icon: CalendarRange },
-          { key: "warmup", label: "إدارة الإحماء (5د)", icon: Flame },
-          { key: "cooldown", label: "إدارة التهدئة (3–5د)", icon: Sparkles },
+          { key: "covers", label: "إدارة صور أغلفة التمارين", icon: ImageIcon },
+          {
+            key: "videos",
+            label: `إدارة فيديوهات التمارين (${activeNonArchivedExercises.length})`,
+            icon: Film,
+          },
+          { key: "library", label: "مكتبة التمارين", icon: Dumbbell },
+          { key: "plans", label: "الخطط والمدد (20/40/60)", icon: CalendarRange },
+          { key: "warmup", label: "إدارة الإحماء", icon: Flame },
+          { key: "cooldown", label: "إدارة التهدئة", icon: Sparkles },
           {
             key: "alternatives",
             label: "القيود والبدائل وإعدادات الراحة",
@@ -683,6 +701,8 @@ export function TrainingHubClient({
               onClick={() =>
                 setActiveTab(
                   tab.key as
+                    | "covers"
+                    | "videos"
                     | "library"
                     | "plans"
                     | "warmup"
@@ -702,6 +722,31 @@ export function TrainingHubClient({
           );
         })}
       </div>
+
+      {activeTab === "covers" && (
+        <AdminWorkoutCoversSection initialOverrides={initialWorkoutCovers} />
+      )}
+
+      {activeTab === "videos" && (
+        <AdminExerciseVideosSection
+          exercises={exercises}
+          signedMap={signedMap}
+          onOpenAdvancedEditor={(ex) => setVideoTarget(ex)}
+          onExerciseUpdated={(updated, newUrl) => {
+            setExercises((prev) =>
+              prev.map((e) => (e.id === updated.id ? updated : e))
+            );
+            setSignedMap((prev) => {
+              const next = { ...prev };
+              if (updated.video_storage_path && newUrl) {
+                next[updated.video_storage_path] = newUrl;
+              }
+              return next;
+            });
+            void refreshStats();
+          }}
+        />
+      )}
 
       {/* Tab 1: Exercise Library & Video Management */}
       {activeTab === "library" && (
@@ -828,7 +873,9 @@ export function TrainingHubClient({
                 </div>
               ) : (
                 pagedExercises.map((ex) => {
-                  const hasVideo = Boolean(ex.video_storage_path);
+                  const hasVideo = Boolean(
+                    ex.video_storage_path || ex.media_url
+                  );
                   const videoState = ex.video_status ?? "none";
                   const pubState =
                     ex.status ??

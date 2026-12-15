@@ -27,7 +27,7 @@ export type VideoStatus =
   | "approved"
   | "inactive";
 export type ExercisePublishStatus = "draft" | "published" | "inactive" | "archived";
-export type TrainingDuration = 15 | 30 | 45;
+export type TrainingDuration = 20 | 40 | 60;
 
 export interface TrainingSettings {
   id: string;

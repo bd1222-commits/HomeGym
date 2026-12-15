@@ -7,6 +7,10 @@ import {
   type LandingPageConfig,
 } from "@/lib/cms-types";
 import { getSupabaseEnv } from "@/lib/supabase/env";
+import {
+  mergeWorkoutCoverOverrides,
+  WORKOUT_COVER_APP_SETTING_KEY,
+} from "@/lib/training/covers";
 
 export {
   DEFAULT_CMS_CONTENT,
@@ -168,6 +172,9 @@ function mergeCmsRows(
         ? (map.get("privacy_content") as string)
         : DEFAULT_CMS_CONTENT.privacyContent,
     landingConfig,
+    workoutCovers: mergeWorkoutCoverOverrides(
+      map.get(WORKOUT_COVER_APP_SETTING_KEY)
+    ),
   };
 }
 

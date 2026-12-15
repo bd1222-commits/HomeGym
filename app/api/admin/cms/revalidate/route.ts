@@ -4,11 +4,13 @@ import { getAdminContext } from "@/lib/admin/auth";
 
 export async function POST() {
   const ctx = await getAdminContext();
-  if (!ctx || !ctx.permissions.cms) {
+  if (!ctx || (!ctx.permissions.cms && !ctx.permissions.workouts)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   revalidateTag("cms-settings", "max");
   revalidatePath("/");
+  revalidatePath("/dashboard");
+  revalidatePath("/workout/[id]", "page");
   return NextResponse.json({ ok: true });
 }

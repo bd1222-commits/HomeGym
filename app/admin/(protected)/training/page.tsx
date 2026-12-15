@@ -3,6 +3,10 @@ import {
   type TrainingStatsPayload,
 } from "@/components/admin/TrainingHubClient";
 import { requireAdminServer } from "@/lib/admin/auth";
+import {
+  mergeWorkoutCoverOverrides,
+  WORKOUT_COVER_APP_SETTING_KEY,
+} from "@/lib/training/covers";
 import { batchSignTrainingVideos } from "@/lib/training/storage";
 import type {
   CooldownRoutine,
@@ -39,6 +43,7 @@ export default async function AdminTrainingPage() {
     { data: cooldownItemRows },
     { data: altRows },
     { data: settingsRow },
+    { data: coverSettingsRow },
   ] = await Promise.all([
     supabase.rpc("admin_get_training_stats"),
     supabase
@@ -88,6 +93,11 @@ export default async function AdminTrainingPage() {
       .select("*")
       .eq("id", "default")
       .maybeSingle(),
+    supabase
+      .from("app_settings")
+      .select("value")
+      .eq("key", WORKOUT_COVER_APP_SETTING_KEY)
+      .maybeSingle(),
   ]);
 
   const exercises = (exRows ?? []) as Exercise[];
@@ -102,10 +112,12 @@ export default async function AdminTrainingPage() {
     basic_exercises_count: nonArchived.filter(
       (e) => e.category !== "warmup" && e.category !== "cooldown"
     ).length,
-    exercises_with_video: nonArchived.filter((e) => Boolean(e.video_storage_path))
-      .length,
-    exercises_without_video: nonArchived.filter((e) => !e.video_storage_path)
-      .length,
+    exercises_with_video: nonArchived.filter(
+      (e) => Boolean(e.video_storage_path || e.media_url)
+    ).length,
+    exercises_without_video: nonArchived.filter(
+      (e) => !e.video_storage_path && !e.media_url
+    ).length,
     approved_videos: nonArchived.filter((e) => e.video_status === "approved")
       .length,
     total_plans: (progRows ?? []).length,
@@ -136,6 +148,9 @@ export default async function AdminTrainingPage() {
       }
       initialAlternatives={(altRows ?? []) as ExerciseAlternativeRow[]}
       initialSettings={(settingsRow as TrainingSettings | null) ?? null}
+      initialWorkoutCovers={mergeWorkoutCoverOverrides(
+        coverSettingsRow?.value
+      )}
     />
   );
 }
