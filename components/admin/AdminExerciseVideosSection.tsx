@@ -14,7 +14,11 @@ import {
 import { LEVEL_LABELS } from "@/lib/onboarding";
 import { createClient } from "@/lib/supabase/client";
 import { CATEGORY_LABEL_MAP } from "@/lib/training/constants";
-import { TRAINING_VIDEO_BUCKET } from "@/lib/training/storage";
+import {
+  EXERCISE_VIDEO_BUCKET,
+  formatSupabaseError,
+  TRAINING_VIDEO_BUCKET,
+} from "@/lib/training/storage";
 import type { Exercise } from "@/types/database";
 
 interface AdminExerciseVideosSectionProps {
@@ -75,7 +79,9 @@ export function AdminExerciseVideosSection({
     let withoutVideo = 0;
     for (const ex of activeExercises) {
       const hasAny = Boolean(
-        ex.media_url?.trim() || ex.video_storage_path?.trim()
+        ex.video_url?.trim() ||
+          ex.media_url?.trim() ||
+          ex.video_storage_path?.trim()
       );
       if (hasAny) withVideo += 1;
       else withoutVideo += 1;
@@ -91,7 +97,9 @@ export function AdminExerciseVideosSection({
     const q = search.trim().toLowerCase();
     return activeExercises.filter((ex) => {
       const hasAny = Boolean(
-        ex.media_url?.trim() || ex.video_storage_path?.trim()
+        ex.video_url?.trim() ||
+          ex.media_url?.trim() ||
+          ex.video_storage_path?.trim()
       );
       if (filter === "without_video" && hasAny) return false;
       if (filter === "with_video" && !hasAny) return false;
@@ -110,18 +118,20 @@ export function AdminExerciseVideosSection({
   }, [activeExercises, filter, search]);
 
   const resolvePreviewUrl = (ex: Exercise): string | null => {
+    if (ex.video_url?.trim()) return ex.video_url.trim();
+    if (ex.media_url?.trim()) return ex.media_url.trim();
     const signed = ex.video_storage_path
       ? signedMap[ex.video_storage_path]
       : undefined;
-    if (signed) return signed;
-    return ex.media_url?.trim() || null;
+    return signed || null;
   };
 
   const handleSaveVideoUrl = async (ex: Exercise) => {
     setErrorMsg(null);
     setFeedback(null);
 
-    const draftValue = urlInputs[ex.id] ?? ex.media_url ?? "";
+    const draftValue =
+      urlInputs[ex.id] ?? ex.video_url ?? ex.media_url ?? "";
     const trimmed = draftValue.trim();
 
     if (trimmed.length > 0 && !normalizeVideoInputUrl(trimmed)) {
@@ -142,6 +152,7 @@ export function AdminExerciseVideosSection({
       const { data: updatedRow, error } = await supabase
         .from("exercises")
         .update({
+          video_url: nextUrl,
           media_url: nextUrl,
           video_status: nextStatus,
           updated_at: new Date().toISOString(),
@@ -151,6 +162,11 @@ export function AdminExerciseVideosSection({
         .single();
 
       if (error) throw error;
+      if (!updatedRow) {
+        throw new Error(
+          "لم يُرجع Supabase الصف المحدّث من جدول exercises (تحقق من سياسات RLS)."
+        );
+      }
 
       onExerciseUpdated(
         updatedRow as Exercise,
@@ -158,12 +174,12 @@ export function AdminExerciseVideosSection({
       );
       setFeedback(
         nextUrl
-          ? `تم حفظ رابط فيديو «${ex.name_ar}» بنجاح.`
+          ? `تم حفظ رابط فيديو «${ex.name_ar}» في video_url بنجاح.`
           : `تم مسح رابط الفيديو لـ «${ex.name_ar}».`
       );
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : "تعذر حفظ رابط الفيديو."
+        formatSupabaseError(err, "تعذر حفظ رابط الفيديو في Supabase.")
       );
     } finally {
       setBusyId(null);
@@ -178,51 +194,58 @@ export function AdminExerciseVideosSection({
     const isValidExt =
       lowerName.endsWith(".mp4") ||
       lowerName.endsWith(".webm") ||
+      lowerName.endsWith(".mov") ||
       file.type === "video/mp4" ||
-      file.type === "video/webm";
+      file.type === "video/webm" ||
+      file.type === "video/quicktime";
 
     if (!isValidExt) {
-      setErrorMsg("يُسمح برفع ملفات فيديو MP4 أو WebM فقط.");
+      setErrorMsg("يُسمح برفع ملفات فيديو MP4 أو WebM أو MOV فقط.");
       return;
     }
-    if (file.size > 50 * 1024 * 1024) {
-      setErrorMsg("الحد الأقصى لحجم الفيديو 50 ميجابايت.");
+    if (file.size > 100 * 1024 * 1024) {
+      setErrorMsg("الحد الأقصى لحجم الفيديو 100 ميجابايت.");
       return;
     }
 
     setBusyId(ex.id);
     try {
       const supabase = createClient();
-      const ext = lowerName.endsWith(".webm") ? "webm" : "mp4";
+      const ext = lowerName.endsWith(".webm")
+        ? "webm"
+        : lowerName.endsWith(".mov")
+          ? "mov"
+          : "mp4";
 
-      if (ex.video_storage_path) {
-        const { count: otherRefs } = await supabase
-          .from("exercises")
-          .select("id", { count: "exact", head: true })
-          .eq("video_storage_path", ex.video_storage_path)
-          .neq("id", ex.id);
+      const safeSlug = (ex.slug || ex.id).replace(/[^a-zA-Z0-9_-]/g, "_");
+      const nextPath = `${safeSlug}-${Date.now()}.${ext}`;
 
-        if ((otherRefs ?? 0) === 0) {
-          await supabase.storage
-            .from(TRAINING_VIDEO_BUCKET)
-            .remove([ex.video_storage_path]);
-        }
-      }
-
-      const nextPath = `exercises/${ex.id}/${Date.now()}.${ext}`;
+      // Upload directly from the browser to Supabase Storage bucket `exercise-videos`
       const { error: uploadErr } = await supabase.storage
-        .from(TRAINING_VIDEO_BUCKET)
+        .from(EXERCISE_VIDEO_BUCKET)
         .upload(nextPath, file, {
-          contentType: ext === "webm" ? "video/webm" : "video/mp4",
+          contentType:
+            file.type || (ext === "webm" ? "video/webm" : "video/mp4"),
           upsert: true,
         });
 
       if (uploadErr) throw uploadErr;
 
+      const {
+        data: { publicUrl },
+      } = supabase.storage.from(EXERCISE_VIDEO_BUCKET).getPublicUrl(nextPath);
+
+      if (!publicUrl) {
+        throw new Error(
+          "تم الرفع إلى exercise-videos لكن تعذر توليد publicUrl."
+        );
+      }
+
       const { data: updatedRow, error: updateErr } = await supabase
         .from("exercises")
         .update({
-          video_storage_path: nextPath,
+          video_url: publicUrl,
+          media_url: publicUrl,
           video_status: "approved",
           updated_at: new Date().toISOString(),
         })
@@ -231,15 +254,24 @@ export function AdminExerciseVideosSection({
         .single();
 
       if (updateErr) throw updateErr;
+      if (!updatedRow) {
+        throw new Error(
+          "لم يُرجع Supabase الصف المحدّث من جدول exercises (تحقق من سياسات RLS)."
+        );
+      }
 
-      const { data: signed } = await supabase.storage
-        .from(TRAINING_VIDEO_BUCKET)
-        .createSignedUrl(nextPath, 3600);
-
-      onExerciseUpdated(updatedRow as Exercise, signed?.signedUrl ?? null);
-      setFeedback(`تم رفع فيديو «${ex.name_ar}» واعتماده فوراً.`);
+      setUrlInputs((prev) => ({ ...prev, [ex.id]: publicUrl }));
+      onExerciseUpdated(updatedRow as Exercise, null);
+      setFeedback(
+        `تم رفع فيديو «${ex.name_ar}» إلى exercise-videos وحفظه في video_url بنجاح.`
+      );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "تعذر رفع الفيديو.");
+      setErrorMsg(
+        formatSupabaseError(
+          err,
+          "تعذر رفع الفيديو إلى exercise-videos أو حفظه في Supabase."
+        )
+      );
     } finally {
       setBusyId(null);
     }
@@ -267,6 +299,7 @@ export function AdminExerciseVideosSection({
       const { data: updatedRow, error } = await supabase
         .from("exercises")
         .update({
+          video_url: null,
           media_url: null,
           video_storage_path: null,
           video_status: "none",
@@ -282,7 +315,7 @@ export function AdminExerciseVideosSection({
       onExerciseUpdated(updatedRow as Exercise, null);
       setFeedback(`تمت إزالة فيديو «${ex.name_ar}».`);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "تعذر حذف الفيديو.");
+      setErrorMsg(formatSupabaseError(err, "تعذر حذف الفيديو."));
     } finally {
       setBusyId(null);
     }
@@ -371,9 +404,12 @@ export function AdminExerciseVideosSection({
         ) : (
           filteredExercises.map((ex, idx) => {
             const previewUrl = resolvePreviewUrl(ex);
-            const currentInput = urlInputs[ex.id] ?? ex.media_url ?? "";
+            const currentInput =
+              urlInputs[ex.id] ?? ex.video_url ?? ex.media_url ?? "";
             const hasVideo = Boolean(
-              ex.media_url?.trim() || ex.video_storage_path?.trim()
+              ex.video_url?.trim() ||
+                ex.media_url?.trim() ||
+                ex.video_storage_path?.trim()
             );
             const isBusy = busyId === ex.id;
 

@@ -874,7 +874,7 @@ export function TrainingHubClient({
               ) : (
                 pagedExercises.map((ex) => {
                   const hasVideo = Boolean(
-                    ex.video_storage_path || ex.media_url
+                    ex.video_url || ex.media_url || ex.video_storage_path
                   );
                   const videoState = ex.video_status ?? "none";
                   const pubState =
@@ -1123,10 +1123,18 @@ export function TrainingHubClient({
               </button>
             </div>
 
-            {previewTarget.video_storage_path &&
-            signedMap[previewTarget.video_storage_path] ? (
+            {previewTarget.video_url ||
+            previewTarget.media_url ||
+            (previewTarget.video_storage_path &&
+              signedMap[previewTarget.video_storage_path]) ? (
               <ExerciseVideoFrame
-                src={signedMap[previewTarget.video_storage_path]}
+                src={
+                  previewTarget.video_url ||
+                  previewTarget.media_url ||
+                  (previewTarget.video_storage_path
+                    ? signedMap[previewTarget.video_storage_path]
+                    : null)
+                }
                 title={previewTarget.name_ar}
                 autoPlay
                 trimStart={previewTarget.video_trim_start}

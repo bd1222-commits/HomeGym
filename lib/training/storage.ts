@@ -1,6 +1,47 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const TRAINING_VIDEO_BUCKET = "training-videos";
+export const EXERCISE_VIDEO_BUCKET = "exercise-videos";
+
+export function formatSupabaseError(err: unknown, fallback: string): string {
+  if (!err || typeof err !== "object") {
+    return typeof err === "string" && err.trim() ? err : fallback;
+  }
+
+  if (err instanceof Error && err.message) {
+    const extra = err as Error & {
+      code?: string;
+      statusCode?: string | number;
+      details?: string;
+      hint?: string;
+    };
+    const parts = [extra.message];
+    if (extra.details) parts.push(`التفاصيل: ${extra.details}`);
+    if (extra.hint) parts.push(`تلميح: ${extra.hint}`);
+    if (extra.code || extra.statusCode) {
+      parts.push(`(${extra.code ?? extra.statusCode})`);
+    }
+    return parts.join(" — ");
+  }
+
+  const obj = err as {
+    message?: string;
+    error?: string;
+    details?: string;
+    hint?: string;
+    code?: string;
+    statusCode?: string | number;
+  };
+  const msg = obj.message || obj.error;
+  if (!msg) return fallback;
+  const parts = [msg];
+  if (obj.details) parts.push(`التفاصيل: ${obj.details}`);
+  if (obj.hint) parts.push(`تلميح: ${obj.hint}`);
+  if (obj.code || obj.statusCode) {
+    parts.push(`(${obj.code ?? obj.statusCode})`);
+  }
+  return parts.join(" — ");
+}
 
 /**
  * Batch-generates short-lived signed URLs from Supabase Storage for a list of

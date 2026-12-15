@@ -113,10 +113,10 @@ export default async function AdminTrainingPage() {
       (e) => e.category !== "warmup" && e.category !== "cooldown"
     ).length,
     exercises_with_video: nonArchived.filter(
-      (e) => Boolean(e.video_storage_path || e.media_url)
+      (e) => Boolean(e.video_url || e.media_url || e.video_storage_path)
     ).length,
     exercises_without_video: nonArchived.filter(
-      (e) => !e.video_storage_path && !e.media_url
+      (e) => !e.video_url && !e.media_url && !e.video_storage_path
     ).length,
     approved_videos: nonArchived.filter((e) => e.video_status === "approved")
       .length,

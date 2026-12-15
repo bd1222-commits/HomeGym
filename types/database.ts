@@ -221,6 +221,7 @@ export interface Exercise {
   name_en?: string | null;
   short_description?: string | null;
   category?: ExerciseCategory;
+  video_url?: string | null;
   media_url: string | null;
   prep_duration_sec?: number;
   work_seconds: number;

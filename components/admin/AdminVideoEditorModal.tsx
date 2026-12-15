@@ -13,7 +13,11 @@ import {
   ZoomIn,
 } from "lucide-react";
 import { VIDEO_STATUS_LABELS } from "@/lib/training/constants";
-import { TRAINING_VIDEO_BUCKET } from "@/lib/training/storage";
+import {
+  EXERCISE_VIDEO_BUCKET,
+  formatSupabaseError,
+  TRAINING_VIDEO_BUCKET,
+} from "@/lib/training/storage";
 import { createClient } from "@/lib/supabase/client";
 import type { Exercise, VideoStatus } from "@/types/database";
 
@@ -34,7 +38,7 @@ export function AdminVideoEditorModal({
 
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(
-    existingSignedUrl
+    exercise.video_url || exercise.media_url || existingSignedUrl
   );
   const [durationSec, setDurationSec] = useState<number>(
     Number(exercise.video_duration_seconds) || 0
@@ -123,7 +127,12 @@ export function AdminVideoEditorModal({
 
   const handleSaveAndUpload = async () => {
     setErrorMsg(null);
-    if (!file && !exercise.video_storage_path) {
+    if (
+      !file &&
+      !exercise.video_url &&
+      !exercise.media_url &&
+      !exercise.video_storage_path
+    ) {
       setErrorMsg("اختر ملف MP4 أولاً للمعاينة والرفع.");
       return;
     }
@@ -131,49 +140,29 @@ export function AdminVideoEditorModal({
     setSaving(true);
     try {
       const supabase = createClient();
-      let storagePath = exercise.video_storage_path || "";
+      let nextPublicUrl = exercise.video_url || exercise.media_url || null;
 
       if (file) {
-        // Delete previous video file cleanly ONLY if not shared by another exercise
-        if (exercise.video_storage_path) {
-          const { count: otherRefs } = await supabase
-            .from("exercises")
-            .select("id", { count: "exact", head: true })
-            .eq("video_storage_path", exercise.video_storage_path)
-            .neq("id", exercise.id);
-
-          if ((otherRefs ?? 0) === 0) {
-            await supabase.storage
-              .from(TRAINING_VIDEO_BUCKET)
-              .remove([exercise.video_storage_path]);
-          }
-        }
-
-        const nextPath = `exercises/${exercise.id}/${Date.now()}.mp4`;
+        const ext = file.name.toLowerCase().endsWith(".webm") ? "webm" : "mp4";
+        const safeSlug = (exercise.slug || exercise.id).replace(
+          /[^a-zA-Z0-9_-]/g,
+          "_"
+        );
+        const nextPath = `${safeSlug}-${Date.now()}.${ext}`;
         const { error: uploadError } = await supabase.storage
-          .from(TRAINING_VIDEO_BUCKET)
+          .from(EXERCISE_VIDEO_BUCKET)
           .upload(nextPath, file, {
-            contentType: "video/mp4",
+            contentType: file.type || "video/mp4",
             upsert: true,
           });
         if (uploadError) throw uploadError;
-        storagePath = nextPath;
 
-        await supabase.from("exercise_media").insert({
-          exercise_id: exercise.id,
-          storage_bucket: TRAINING_VIDEO_BUCKET,
-          storage_path: storagePath,
-          original_filename: file.name,
-          mime_type: "video/mp4",
-          file_size_bytes: file.size,
-          duration_seconds: durationSec || null,
-          trim_start: trimStart,
-          trim_end: trimEnd > trimStart ? trimEnd : null,
-          zoom,
-          offset_x: offsetX,
-          offset_y: offsetY,
-          status: videoStatus === "none" ? "uploaded" : videoStatus,
-        });
+        const {
+          data: { publicUrl },
+        } = supabase.storage
+          .from(EXERCISE_VIDEO_BUCKET)
+          .getPublicUrl(nextPath);
+        nextPublicUrl = publicUrl;
       }
 
       const effectiveDuration =
@@ -184,14 +173,16 @@ export function AdminVideoEditorModal({
       const { data: updatedRow, error: updateErr } = await supabase
         .from("exercises")
         .update({
-          video_storage_path: storagePath,
+          video_url: nextPublicUrl,
+          media_url: nextPublicUrl,
           video_duration_seconds: effectiveDuration,
           video_trim_start: trimStart,
           video_trim_end: trimEnd > trimStart ? trimEnd : null,
           video_zoom: zoom,
           video_offset_x: offsetX,
           video_offset_y: offsetY,
-          video_status: videoStatus === "none" ? "uploaded" : videoStatus,
+          video_status:
+            videoStatus === "none" ? "approved" : videoStatus,
           updated_at: new Date().toISOString(),
         })
         .eq("id", exercise.id)
@@ -200,21 +191,15 @@ export function AdminVideoEditorModal({
 
       if (updateErr) throw updateErr;
 
-      let freshSigned: string | null = null;
-      if (storagePath) {
-        const { data: signed } = await supabase.storage
-          .from(TRAINING_VIDEO_BUCKET)
-          .createSignedUrl(storagePath, 3600);
-        freshSigned = signed?.signedUrl ?? null;
-      }
-
       await supabase.rpc("admin_write_audit_log", {
         p_action: file ? "upload_exercise_video" : "update_exercise_video",
         p_entity_type: "exercise",
         p_entity_id: exercise.id,
-        p_old_values: { video_storage_path: exercise.video_storage_path },
+        p_old_values: {
+          video_url: exercise.video_url ?? exercise.media_url ?? null,
+        },
         p_new_values: {
-          video_storage_path: storagePath,
+          video_url: nextPublicUrl,
           video_status: videoStatus,
           trim_start: trimStart,
           trim_end: trimEnd,
@@ -222,10 +207,13 @@ export function AdminVideoEditorModal({
         },
       });
 
-      onSaved(updatedRow as Exercise, freshSigned);
+      onSaved(updatedRow as Exercise, nextPublicUrl);
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : "تعذر رفع أو حفظ إعدادات الفيديو."
+        formatSupabaseError(
+          err,
+          "تعذر رفع الفيديو أو حفظه في Supabase."
+        )
       );
     } finally {
       setSaving(false);

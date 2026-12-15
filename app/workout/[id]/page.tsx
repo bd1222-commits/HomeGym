@@ -300,11 +300,13 @@ export default async function WorkoutPage({
   );
 
   const resolveVideoForExercise = (ex: Exercise): string | null => {
+    const publicVideo = cleanVideoUrl(ex.video_url) || cleanVideoUrl(ex.media_url);
+    if (publicVideo) return publicVideo;
     if (ex.video_storage_path && ex.video_status === "approved") {
       const signed = signedVideoMap.get(ex.video_storage_path);
       if (signed) return signed;
     }
-    return cleanVideoUrl(ex.media_url);
+    return null;
   };
 
   const resolveBySlug = (slug: string): Exercise | null => {

@@ -250,7 +250,9 @@ export function ExerciseLibraryClient({
                     ? `${ex.default_sets ?? 3} × ${ex.default_reps} تكرار`
                     : `${ex.default_duration_seconds ?? ex.work_seconds}ث عمل`}{" "}
                   •{" "}
-                  {ex.video_status === "approved" && ex.video_storage_path
+                  {ex.video_url ||
+                  ex.media_url ||
+                  (ex.video_status === "approved" && ex.video_storage_path)
                     ? "فيديو متاح"
                     : "إرشادات نصية جاهزة"}
                 </p>
@@ -282,10 +284,12 @@ export function ExerciseLibraryClient({
 
             <ExerciseVideoFrame
               src={
-                selected.video_status === "approved" &&
+                selected.video_url ||
+                selected.media_url ||
+                (selected.video_status === "approved" &&
                 selected.video_storage_path
                   ? signedVideoRecord[selected.video_storage_path] ?? null
-                  : selected.media_url
+                  : null)
               }
               title={selected.name_ar}
               autoPlay

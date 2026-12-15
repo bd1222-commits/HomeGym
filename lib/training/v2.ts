@@ -251,9 +251,11 @@ export function toDbExerciseShape(
 ): Exercise {
   const level = mapDifficultyArToLevel(v2Ex.difficulty);
   const category = inferCategoryFromV2Slug(v2Ex.id, v2Ex.exercise_type);
-  const videoUrl = override?.media_url
-    ? cleanVideoUrl(override.media_url)
-    : cleanVideoUrl(v2Ex.video_url);
+  const videoUrl = override?.video_url
+    ? cleanVideoUrl(override.video_url)
+    : override?.media_url
+      ? cleanVideoUrl(override.media_url)
+      : cleanVideoUrl(v2Ex.video_url);
 
   return {
     id: override?.id ?? v2Ex.id,
@@ -263,6 +265,7 @@ export function toDbExerciseShape(
     name_en: override?.name_en ?? v2Ex.name_en,
     short_description: override?.short_description ?? v2Ex.short_description,
     category: override?.category ?? category,
+    video_url: videoUrl,
     media_url: videoUrl,
     prep_duration_sec:
       override?.prep_duration_sec ?? v2Ex.prep_duration_sec ?? V2_PLAYER_CONFIG.prep_duration_sec,

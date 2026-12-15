@@ -29,6 +29,10 @@ import {
   TRACK_SHORT_LABELS,
 } from "@/lib/onboarding";
 import { createClient } from "@/lib/supabase/client";
+import {
+  EXERCISE_VIDEO_BUCKET,
+  formatSupabaseError,
+} from "@/lib/training/storage";
 import type {
   Exercise,
   ExerciseAlternative,
@@ -380,7 +384,7 @@ export function WorkoutsExercisesManagerClient({
     setEditingExercise(ex);
     setEWorkoutId(ex.workout_id ?? "");
     setEName(ex.name_ar);
-    setEMediaUrl(ex.media_url ?? "");
+    setEMediaUrl(ex.video_url ?? ex.media_url ?? "");
     setEWorkSec(ex.work_seconds);
     setERestSec(ex.rest_seconds);
     setEOrderIndex(ex.order_index);
@@ -405,26 +409,33 @@ export function WorkoutsExercisesManagerClient({
     setUploadingMedia(true);
     setErrorMsg(null);
     try {
-      const form = new FormData();
-      form.append("file", file);
-      form.append("folder", "exercises");
-      const res = await fetch("/api/admin/r2-upload", {
-        method: "POST",
-        body: form,
-      });
-      const json = (await res.json()) as {
-        url?: string;
-        message?: string;
-        error?: string;
-      };
-      if (!res.ok) {
-        setErrorMsg(json.message || json.error || "تعذر رفع الوسائط إلى R2.");
-        return;
-      }
-      if (json.url) {
-        setEMediaUrl(json.url);
+      const supabase = createClient();
+      const lower = file.name.toLowerCase();
+      const ext = lower.split(".").pop() || "mp4";
+      const filePath = `${editingExercise?.slug || editingExercise?.id || "exercise"}-${Date.now()}.${ext}`;
+
+      const { error: uploadErr } = await supabase.storage
+        .from(EXERCISE_VIDEO_BUCKET)
+        .upload(filePath, file, {
+          contentType: file.type || "video/mp4",
+          upsert: true,
+        });
+      if (uploadErr) throw uploadErr;
+
+      const {
+        data: { publicUrl },
+      } = supabase.storage.from(EXERCISE_VIDEO_BUCKET).getPublicUrl(filePath);
+      if (publicUrl) {
+        setEMediaUrl(publicUrl);
         setEPreviewFailed(false);
       }
+    } catch (err) {
+      setErrorMsg(
+        formatSupabaseError(
+          err,
+          "تعذر رفع ملف الفيديو إلى Supabase Storage (exercise-videos)."
+        )
+      );
     } finally {
       setUploadingMedia(false);
     }
@@ -451,10 +462,13 @@ export function WorkoutsExercisesManagerClient({
           notes: a.notes?.trim() || undefined,
         }));
 
+      const nextVideoUrl = eMediaUrl.trim() || null;
       const payload = {
         workout_id: eWorkoutId,
         name_ar: eName.trim(),
-        media_url: eMediaUrl.trim() || null,
+        video_url: nextVideoUrl,
+        media_url: nextVideoUrl,
+        video_status: nextVideoUrl ? "approved" : "none",
         work_seconds: Math.max(5, Number(eWorkSec) || 40),
         rest_seconds: Math.max(0, Number(eRestSec) || 15),
         order_index: Math.max(1, Number(eOrderIndex) || 1),
@@ -538,7 +552,7 @@ export function WorkoutsExercisesManagerClient({
       setExerciseModalOpen(false);
       setFeedback("تم حفظ التمرين وتحديث ارتباطات البرامج.");
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "تعذر حفظ التمرين.");
+      setErrorMsg(formatSupabaseError(err, "تعذر حفظ التمرين."));
     } finally {
       setSaving(false);
     }

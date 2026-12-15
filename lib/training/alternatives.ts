@@ -265,9 +265,12 @@ export function buildResolvedSessionPlan(params: {
           exercise: resolved.exercise,
           durationSeconds: item.duration_seconds,
           substitutedFromName: resolved.substitutedFromName,
-          signedVideoUrl: resolved.exercise.video_storage_path
-            ? signedVideoMap.get(resolved.exercise.video_storage_path) ?? null
-            : resolved.exercise.media_url,
+          signedVideoUrl:
+            resolved.exercise.video_url ||
+            resolved.exercise.media_url ||
+            (resolved.exercise.video_storage_path
+              ? signedVideoMap.get(resolved.exercise.video_storage_path) ?? null
+              : null),
         };
       })
       .filter((s): s is NonNullable<typeof s> => s !== null);
@@ -371,9 +374,12 @@ export function buildResolvedSessionPlan(params: {
         changeType: res.changeType,
         excluded: res.excluded,
         excludedReason: res.excludedReason,
-        signedVideoUrl: res.exercise.video_storage_path
-          ? signedVideoMap.get(res.exercise.video_storage_path) ?? null
-          : res.exercise.media_url,
+        signedVideoUrl:
+          res.exercise.video_url ||
+          res.exercise.media_url ||
+          (res.exercise.video_storage_path
+            ? signedVideoMap.get(res.exercise.video_storage_path) ?? null
+            : null),
       });
     }
   } else {
@@ -408,9 +414,12 @@ export function buildResolvedSessionPlan(params: {
         changeType: res.changeType,
         excluded: res.excluded,
         excludedReason: res.excludedReason,
-        signedVideoUrl: res.exercise.video_storage_path
-          ? signedVideoMap.get(res.exercise.video_storage_path) ?? null
-          : res.exercise.media_url,
+        signedVideoUrl:
+          res.exercise.video_url ||
+          res.exercise.media_url ||
+          (res.exercise.video_storage_path
+            ? signedVideoMap.get(res.exercise.video_storage_path) ?? null
+            : null),
       });
     }
   }
@@ -439,9 +448,12 @@ export function buildResolvedSessionPlan(params: {
           exercise: resolved.exercise,
           durationSeconds: item.duration_seconds,
           substitutedFromName: resolved.substitutedFromName,
-          signedVideoUrl: resolved.exercise.video_storage_path
-            ? signedVideoMap.get(resolved.exercise.video_storage_path) ?? null
-            : resolved.exercise.media_url,
+          signedVideoUrl:
+            resolved.exercise.video_url ||
+            resolved.exercise.media_url ||
+            (resolved.exercise.video_storage_path
+              ? signedVideoMap.get(resolved.exercise.video_storage_path) ?? null
+              : null),
         };
       })
       .filter((s): s is NonNullable<typeof s> => s !== null);
