@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Check,
   Image as ImageIcon,
@@ -32,6 +33,7 @@ const ACCEPTED_IMAGE_TYPES = new Set([
 export function AdminWorkoutCoversSection({
   initialOverrides,
 }: AdminWorkoutCoversSectionProps) {
+  const router = useRouter();
   const [overrides, setOverrides] =
     useState<WorkoutCoverOverrides>(initialOverrides);
   const [urlDrafts, setUrlDrafts] = useState<Partial<Record<WorkoutCoverKey, string>>>(
@@ -86,6 +88,7 @@ export function AdminWorkoutCoversSection({
     });
 
     setOverrides(nextOverrides);
+    router.refresh();
   };
 
   const handleUploadFile = async (

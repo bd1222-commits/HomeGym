@@ -18,8 +18,10 @@ import { getDurationForLevel } from "@/lib/training/constants";
 import {
   DEFAULT_WORKOUT_COVERS,
   getWorkoutCoverKey,
+  mergeWorkoutCoverOverrides,
   resolveWorkoutCoverUrl,
-} from "@/lib/training/covers";
+  WORKOUT_COVER_APP_SETTING_KEY,
+} from "@/lib/training/workoutCovers";
 import {
   cleanVideoUrl,
   getV2EasierAlternative,
@@ -160,6 +162,7 @@ export default async function WorkoutPage({
   // Load training context cleanly in parallel
   const [
     cms,
+    { data: liveCoverRow },
     { data: settingsData },
     { data: workoutExercisesData },
     { data: legacyExercisesData },
@@ -171,6 +174,11 @@ export default async function WorkoutPage({
     { data: enrollmentData },
   ] = await Promise.all([
     getPublishedCmsSettings(),
+    supabase
+      .from("app_settings")
+      .select("value")
+      .eq("key", WORKOUT_COVER_APP_SETTING_KEY)
+      .maybeSingle(),
     supabase.from("training_settings").select("*").limit(1).maybeSingle(),
     supabase
       .from("workout_exercises")
@@ -572,12 +580,15 @@ export default async function WorkoutPage({
     );
   }
 
+  const liveWorkoutCovers = liveCoverRow?.value
+    ? mergeWorkoutCoverOverrides(liveCoverRow.value)
+    : cms.workoutCovers;
   const fallbackCoverUrl =
     DEFAULT_WORKOUT_COVERS[getWorkoutCoverKey(workout.track, workout.level)];
   const coverImageUrl = resolveWorkoutCoverUrl(
     workout.track,
     workout.level,
-    cms.workoutCovers,
+    liveWorkoutCovers,
     matchedProgram?.thumbnail_url
   );
 

@@ -5,6 +5,13 @@ import { DashboardView } from "@/components/DashboardView";
 import { getPublishedCmsSettings } from "@/lib/cms";
 import { getSubscriptionAccessState } from "@/lib/subscriptions";
 import { createClient } from "@/lib/supabase/server";
+import {
+  getWorkoutCoverKey,
+  mergeWorkoutCoverOverrides,
+  normalizeSafeImageUrl,
+  WORKOUT_COVER_APP_SETTING_KEY,
+  type WorkoutCoverKey,
+} from "@/lib/training/workoutCovers";
 import type {
   Profile,
   Program,
@@ -32,15 +39,45 @@ export default async function DashboardPage() {
     redirect("/auth");
   }
 
-  const [{ data: profileData }, { data: workoutsData }, cms] =
-    await Promise.all([
-      supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
-      supabase
-        .from("workouts")
-        .select("*")
-        .order("day_number", { ascending: true }),
-      getPublishedCmsSettings(),
-    ]);
+  const [
+    { data: profileData },
+    { data: workoutsData },
+    cms,
+    { data: liveCoverRow },
+    { data: programThumbRows },
+  ] = await Promise.all([
+    supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
+    supabase
+      .from("workouts")
+      .select("*")
+      .order("day_number", { ascending: true }),
+    getPublishedCmsSettings(),
+    supabase
+      .from("app_settings")
+      .select("value")
+      .eq("key", WORKOUT_COVER_APP_SETTING_KEY)
+      .maybeSingle(),
+    supabase
+      .from("programs")
+      .select("track, level, thumbnail_url")
+      .eq("is_published", true),
+  ]);
+
+  const liveWorkoutCovers = liveCoverRow?.value
+    ? mergeWorkoutCoverOverrides(liveCoverRow.value)
+    : cms.workoutCovers;
+
+  const programThumbnails: Partial<Record<WorkoutCoverKey, string>> = {};
+  for (const row of (programThumbRows ?? []) as Array<{
+    track: string;
+    level: string;
+    thumbnail_url: string | null;
+  }>) {
+    const safeUrl = normalizeSafeImageUrl(row.thumbnail_url);
+    if (safeUrl) {
+      programThumbnails[getWorkoutCoverKey(row.track, row.level)] = safeUrl;
+    }
+  }
 
   const profile: Profile = (profileData as Profile | null) ?? {
     id: user.id,
@@ -114,7 +151,8 @@ export default async function DashboardPage() {
       activeProgramDays={activeProgramDays}
       announcementBanner={cms.announcementBanner}
       welcomeMessage={cms.welcomeMessage}
-      workoutCovers={cms.workoutCovers}
+      workoutCovers={liveWorkoutCovers}
+      programThumbnails={programThumbnails}
       showAdminPortalButton={showAdminPortalButton}
     />
   );

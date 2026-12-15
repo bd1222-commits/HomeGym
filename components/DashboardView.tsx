@@ -48,8 +48,9 @@ import {
   getWorkoutCoverKey,
   resolveWorkoutCoverUrl,
   WORKOUT_COVER_SPECS,
+  type WorkoutCoverKey,
   type WorkoutCoverOverrides,
-} from "@/lib/training/covers";
+} from "@/lib/training/workoutCovers";
 import { sliceV2SessionDeterministic } from "@/lib/training/v2";
 import { createClient } from "@/lib/supabase/client";
 import type {
@@ -80,6 +81,7 @@ interface DashboardViewProps {
   };
   welcomeMessage?: string;
   workoutCovers?: WorkoutCoverOverrides;
+  programThumbnails?: Partial<Record<WorkoutCoverKey, string>>;
   showAdminPortalButton?: boolean;
 }
 
@@ -111,6 +113,7 @@ export function DashboardView({
   announcementBanner,
   welcomeMessage,
   workoutCovers,
+  programThumbnails,
   showAdminPortalButton = false,
 }: DashboardViewProps) {
   const accessState = useMemo(
@@ -277,18 +280,33 @@ export function DashboardView({
     }
   };
 
+  const getUnifiedPlanCover = (
+    targetTrack: Track,
+    targetLevel: FitnessLevel
+  ): string => {
+    const coverKey = getWorkoutCoverKey(targetTrack, targetLevel);
+    const matchingProgramThumb =
+      programThumbnails?.[coverKey] ??
+      (activeProgram &&
+      activeProgram.track === targetTrack &&
+      activeProgram.level === targetLevel
+        ? activeProgram.thumbnail_url
+        : null);
+    return resolveWorkoutCoverUrl(
+      targetTrack,
+      targetLevel,
+      workoutCovers,
+      matchingProgramThumb
+    );
+  };
+
   const todayUnlocked = todayWorkout
     ? canAccessWorkoutDay(accessState, todayWorkout.day_number)
     : false;
   const completedCount = Math.min(30, Math.max(0, currentDay - 1));
   const progressPercent = Math.round((completedCount / 30) * 100);
   const heroCoverKey = getWorkoutCoverKey(activeTrack, activeLevel);
-  const heroCoverUrl = resolveWorkoutCoverUrl(
-    activeTrack,
-    activeLevel,
-    workoutCovers,
-    activeProgram?.thumbnail_url
-  );
+  const heroCoverUrl = getUnifiedPlanCover(activeTrack, activeLevel);
   const heroSessionSlice = useMemo(
     () =>
       sliceV2SessionDeterministic(
@@ -326,7 +344,13 @@ export function DashboardView({
         const coverUrl = resolveWorkoutCoverUrl(
           activeTrack,
           spec.level,
-          workoutCovers
+          workoutCovers,
+          programThumbnails?.[spec.key] ??
+            (activeProgram &&
+            activeProgram.track === activeTrack &&
+            activeProgram.level === spec.level
+              ? activeProgram.thumbnail_url
+              : null)
         );
         return {
           spec,
@@ -336,10 +360,10 @@ export function DashboardView({
         };
       }
     );
-  }, [activeTrack, workouts, currentDay, workoutCovers]);
+  }, [activeTrack, workouts, currentDay, workoutCovers, programThumbnails, activeProgram]);
 
   return (
-    <main className="mx-auto w-full max-w-lg space-y-5 px-5 py-5 sm:px-6 sm:py-7">
+    <main className="mx-auto w-full max-w-lg overflow-x-hidden space-y-5 px-4 py-5 sm:px-6 sm:py-7">
       {/* App Brand Header */}
       <header className="flex items-center justify-between">
         <BrandLogo href="/dashboard" compact />
@@ -586,6 +610,7 @@ export function DashboardView({
         <div className="relative h-48 w-full overflow-hidden bg-[#0E1117]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
+            key={`${heroCoverKey}-${heroCoverUrl}`}
             src={heroCoverUrl}
             alt={todayWorkout?.title || TRACK_SHORT_LABELS[activeTrack]}
             onError={(e) => {
@@ -796,6 +821,7 @@ export function DashboardView({
                   <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-2xl border border-white/10 bg-[#0E1117]">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
+                      key={`${spec.key}-${coverUrl}`}
                       src={coverUrl}
                       alt={spec.titleAr}
                       onError={(e) => {

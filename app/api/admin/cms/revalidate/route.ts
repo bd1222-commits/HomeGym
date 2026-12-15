@@ -11,6 +11,8 @@ export async function POST() {
   revalidateTag("cms-settings", "max");
   revalidatePath("/");
   revalidatePath("/dashboard");
+  revalidatePath("/programs");
+  revalidatePath("/admin/training");
   revalidatePath("/workout/[id]", "page");
   return NextResponse.json({ ok: true });
 }
