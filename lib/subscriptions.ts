@@ -74,6 +74,28 @@ export const PRO_PLAN_MAP: Record<ProPlanId, ProPlanConfig> = {
   yearly: PRO_PLANS[2],
 };
 
+export const PRO_PLAN_RANK: Record<ProPlanId, number> = {
+  monthly: 1,
+  quarterly: 2,
+  yearly: 3,
+};
+
+export const GUMROAD_MANAGE_SUBSCRIPTION_URL = "https://app.gumroad.com/library";
+
+export function inferActiveProPlanId(
+  access: SubscriptionAccessState | null | undefined
+): ProPlanId | null {
+  if (!access?.hasActivePro) return null;
+  const exact = getProPlanById(access.proPlan);
+  if (exact) return exact.id;
+  if (access.proExpiresAt === null || access.proDaysRemaining === null) {
+    return "yearly";
+  }
+  if (access.proDaysRemaining > 120) return "yearly";
+  if (access.proDaysRemaining > 45) return "quarterly";
+  return "monthly";
+}
+
 export function getProPlanById(
   planId: string | null | undefined
 ): ProPlanConfig | null {

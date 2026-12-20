@@ -158,7 +158,7 @@ export default async function ProfilePage() {
           className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-[#C8FF00] px-3.5 text-xs font-bold text-[#0E1117]"
         >
           <Crown className="h-3.5 w-3.5" />
-          <span>{accessState.hasActivePro ? "تمديد الباقة" : "ترقية إلى PRO"}</span>
+          <span>{accessState.hasActivePro ? "إدارة الاشتراك" : "ترقية إلى PRO"}</span>
         </Link>
       </section>
 

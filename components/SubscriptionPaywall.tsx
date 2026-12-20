@@ -2,11 +2,13 @@ import Link from "next/link";
 import { ArrowRight, Crown, Lock } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { GumroadPricingCards } from "@/components/GumroadPricingCards";
+import type { SubscriptionAccessState } from "@/lib/subscriptions";
 
 interface SubscriptionPaywallProps {
   userId: string;
   userEmail?: string | null;
   userName?: string | null;
+  accessState?: SubscriptionAccessState | null;
   title?: string;
   description?: string;
   backHref?: string;
@@ -17,6 +19,7 @@ interface SubscriptionPaywallProps {
 export function SubscriptionPaywall({
   userId,
   userEmail = null,
+  accessState = null,
   title = "اشترك في HomeGym PRO للمتابعة",
   description = "انتهت مدة التجربة المجانية (اليوم الأول / 24 ساعة) أو تحاول فتح محتوى مخصص لمشتركي Pro. اختر الباقة المناسبة وفعّل اشتراكك فوراً.",
   backHref = "/dashboard",
@@ -54,7 +57,11 @@ export function SubscriptionPaywall({
         </p>
       </section>
 
-      <GumroadPricingCards userId={userId} userEmail={userEmail} />
+      <GumroadPricingCards
+        userId={userId}
+        userEmail={userEmail}
+        accessState={accessState}
+      />
     </main>
   );
 }
