@@ -246,6 +246,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, ignored: "empty_payload" }, { status: 200 });
   }
 
+  if (isTruthyFlag(rawPayload.test)) {
+    return NextResponse.json(
+      { ok: true, received: "test_ping" },
+      { status: 200 }
+    );
+  }
+
   const adminClient = getServiceAdminClient();
   if (!adminClient) {
     return NextResponse.json(
@@ -302,9 +309,15 @@ export async function POST(request: Request) {
   }
 
   if (!resolvedUserId) {
+    console.warn("[gumroad/webhook] User not found for Gumroad webhook event", {
+      buyerEmail,
+      paramUserId,
+      resourceName,
+      saleId,
+    });
     return NextResponse.json(
-      { ok: false, error: "User not found for Gumroad webhook event." },
-      { status: 404 }
+      { ok: true, ignored: "user_not_found" },
+      { status: 200 }
     );
   }
 
