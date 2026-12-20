@@ -7,7 +7,11 @@ export interface ProPlanConfig {
   priceLabel: string;
   durationDays: number;
   periodAr: string;
+  billingCycleLabelAr: string;
+  monthlyEquivalentAr: string;
   dailyCostAr: string;
+  gumroadUrl: string;
+  gumroadPermalink: string;
   badge?: string;
   savings?: string;
   featured?: boolean;
@@ -20,35 +24,47 @@ export const FREE_MESSAGES_LIMIT = 5;
 export const PRO_PLANS: ProPlanConfig[] = [
   {
     id: "monthly",
-    nameAr: "الباقة الشهرية",
+    nameAr: "الشهري",
     priceUsd: 7.99,
     priceLabel: "$7.99",
     durationDays: 30,
     periodAr: "لمدة 30 يوماً",
+    billingCycleLabelAr: "$7.99 / شهر",
+    monthlyEquivalentAr: "باقة مرنة لمدة 30 يوماً",
     dailyCostAr: "$0.27 / يوم",
+    gumroadUrl: "https://abdd1.gumroad.com/l/homegym-monthly",
+    gumroadPermalink: "homegym-monthly",
   },
   {
     id: "quarterly",
-    nameAr: "الباقة ربع السنوية",
+    nameAr: "الربع سنوي",
     priceUsd: 18.99,
     priceLabel: "$18.99",
     durationDays: 90,
     periodAr: "لمدة 90 يوماً",
+    billingCycleLabelAr: "$18.99 / 3 أشهر",
+    monthlyEquivalentAr: "السعر يعادل $6.33/شهر",
     dailyCostAr: "$0.21 / يوم",
-    badge: "الأكثر طلباً",
-    savings: "وفر ~21%",
-    featured: true,
+    gumroadUrl: "https://abdd1.gumroad.com/l/homegym-quarterly",
+    gumroadPermalink: "homegym-quarterly",
+    badge: "الأكثر طلباً • وفّر 21%",
+    savings: "وفّر 21%",
   },
   {
     id: "yearly",
-    nameAr: "الباقة السنوية",
+    nameAr: "السنوي",
     priceUsd: 49.99,
     priceLabel: "$49.99",
     durationDays: 365,
     periodAr: "لمدة 365 يوماً",
+    billingCycleLabelAr: "$49.99 / سنة",
+    monthlyEquivalentAr: "السعر يعادل $4.16/شهر",
     dailyCostAr: "$0.14 / يوم",
-    badge: "أفضل قيمة",
-    savings: "وفر ~48%",
+    gumroadUrl: "https://abdd1.gumroad.com/l/homegym-yearly",
+    gumroadPermalink: "homegym-yearly",
+    badge: "أفضل قيمة • وفّر 48%",
+    savings: "وفّر 48%",
+    featured: true,
   },
 ];
 
@@ -67,11 +83,30 @@ export function getProPlanById(
   return null;
 }
 
+export function buildGumroadCheckoutUrl(
+  planId: ProPlanId,
+  user?: { id?: string | null; email?: string | null }
+): string {
+  const plan = PRO_PLAN_MAP[planId];
+  const params: string[] = ["wanted=true"];
+  const cleanEmail = user?.email?.trim();
+  const cleanUserId = user?.id?.trim();
+
+  if (cleanEmail) {
+    params.push(`email=${encodeURIComponent(cleanEmail)}`);
+  }
+  if (cleanUserId) {
+    params.push(`user_id=${encodeURIComponent(cleanUserId)}`);
+  }
+
+  return `${plan.gumroadUrl}?${params.join("&")}`;
+}
+
 export const PRO_UNIFIED_BENEFITS: string[] = [
-  "فتح جميع أيام وبرامج التمرين الـ 6 (30 يوماً لكل خطة) بدون قيود",
-  "خطط متكاملة بمدد 20 و40 و60 دقيقة مع التخصيص الذكي لقيود الركبة والظهر والمعصم",
-  "رسائل غير محدودة في جميع غرف مجتمع HomeGym (العامة، العضلات، التخسيس)",
-  "تتبع كامل للتقدم والقياسات الخاصة والتحديات الشهرية ونظام XP",
+  "جميع خطط التخسيس والجسم بالكامل (20 / 40 / 60 دقيقة)",
+  "76 تمريناً منزلياً بدون معدات مع بدائل ذكية للمفاصل",
+  "دردشة ومجتمع غير محدود في جميع الغرف",
+  "تتبع التقدم والسلسلة اليومية ونظام XP والتحديات",
 ];
 
 export type SubscriptionAccessStatus =

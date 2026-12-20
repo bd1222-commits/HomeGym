@@ -3,7 +3,6 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { PricingView } from "@/components/PricingView";
-import { getPublishedCmsSettings } from "@/lib/cms";
 import { getSubscriptionAccessState } from "@/lib/subscriptions";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
@@ -13,15 +12,12 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "خطط الاشتراك | HomeGym PRO",
   description:
-    "اختر إحدى باقات HomeGym PRO (شهري، ربع سنوي، أو سنوي) واشترك فوراً عبر SpaceRemit.",
+    "اختر إحدى باقات HomeGym PRO (السنوي، الربع سنوي، أو الشهري) وفعّل اشتراكك فوراً.",
 };
 
 export default async function PricingPage() {
-  const cms = await getPublishedCmsSettings();
-
   let userId: string | null = null;
   let userEmail: string | null = null;
-  let userName: string | null = null;
   let accessState = null;
 
   if (getSupabaseEnv()) {
@@ -41,14 +37,6 @@ export default async function PricingPage() {
         .eq("id", user.id)
         .maybeSingle();
 
-      userName =
-        profileRow?.display_name?.trim() ||
-        (typeof user.user_metadata?.display_name === "string"
-          ? user.user_metadata.display_name.trim()
-          : "") ||
-        user.email?.split("@")[0] ||
-        null;
-
       if (profileRow) {
         accessState = getSubscriptionAccessState(profileRow);
       }
@@ -57,12 +45,12 @@ export default async function PricingPage() {
 
   return (
     <main className="min-h-dvh bg-[#0E1117] text-[#FFFFFF]">
-      <div className="mx-auto w-full max-w-lg px-5 py-5 sm:px-6 sm:py-7">
+      <div className="mx-auto w-full max-w-lg px-4 py-5 sm:px-6 sm:py-7">
         <header className="mb-6 flex items-center justify-between">
           <BrandLogo compact />
           <Link
             href={userId ? "/dashboard" : "/onboarding"}
-            className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-[#1A1F29] px-3 py-1.5 text-xs font-medium text-[#9CA3AF] transition-colors hover:text-white"
+            className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-[#161B22] px-3 py-1.5 text-xs font-medium text-[#9CA3AF] transition-colors hover:text-white"
           >
             <ArrowRight className="h-3.5 w-3.5" />
             <span>{userId ? "لوحة اليوم" : "الاختبار"}</span>
@@ -70,10 +58,8 @@ export default async function PricingPage() {
         </header>
 
         <PricingView
-          promoOffers={cms.promoOffers}
           userId={userId}
           userEmail={userEmail}
-          userName={userName}
           accessState={accessState}
         />
       </div>

@@ -118,7 +118,7 @@ export default async function WorkoutPage({
       : `اليوم ${workout.day_number} متاح لمشتركي HomeGym PRO`;
 
     const paywallDescription = accessState.isLocked
-      ? `انتهت فترة التجربة المجانية ليوم واحد. اختر إحدى باقات Pro لفتح «${workout.title}» وجميع تمارين الخطة كاملة عبر SpaceRemit.`
+      ? `انتهت فترة التجربة المجانية ليوم واحد. اختر إحدى باقات Pro لفتح «${workout.title}» وجميع تمارين الخطة كاملة.`
       : `خلال التجربة المجانية يتاح لك تمرين اليوم الأول الكامل فقط. اشترك في HomeGym PRO لفتح «${workout.title}» وبقية خطة الـ 30 يوماً كاملة.`;
 
     return (
