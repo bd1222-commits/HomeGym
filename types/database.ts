@@ -16,6 +16,7 @@ export type ExerciseCategory =
   | "glutes_hamstrings"
   | "cardio"
   | "full_body"
+  | "fat_loss"
   | "warmup"
   | "cooldown";
 
@@ -221,6 +222,14 @@ export interface Exercise {
   name_en?: string | null;
   short_description?: string | null;
   category?: ExerciseCategory;
+  level?: FitnessLevel | "all" | null;
+  target_muscles?: string[];
+  exercise_type?: string | null;
+  default_reps_or_seconds?: string | null;
+  instructions_ar?: string | null;
+  common_mistakes_ar?: string | null;
+  safe_alternative_slug?: string | null;
+  is_active?: boolean;
   video_url?: string | null;
   media_url: string | null;
   prep_duration_sec?: number;
@@ -312,8 +321,11 @@ export interface CompleteWorkoutResult {
 
 export interface Program {
   id: string;
+  slug?: string | null;
   plan_code?: string | null;
   title: string;
+  title_ar?: string | null;
+  goal?: "fat_loss" | "muscle_gain" | "full_body" | null;
   description: string | null;
   goal_ar?: string | null;
   weekly_split?: string | null;
@@ -323,6 +335,7 @@ export interface Program {
   track: Track;
   level: FitnessLevel;
   duration_days: number;
+  session_minutes?: TrainingDuration | null;
   thumbnail_url: string | null;
   is_free: boolean;
   is_published: boolean;
@@ -331,15 +344,36 @@ export interface Program {
   updated_at: string;
 }
 
+export type ProgramDayType = "training" | "recovery" | "rest" | "assessment";
+export type ProgramDayExerciseSection = "warmup" | "main" | "cooldown";
+
 export interface ProgramDay {
   id: string;
   program_id: string;
   day_number: number;
+  phase_name?: string | null;
+  day_type?: ProgramDayType | null;
+  title_ar?: string | null;
+  goal_ar?: string | null;
+  estimated_minutes?: number | null;
   workout_id: string | null;
   is_rest_day: boolean;
   title_override: string | null;
   notes: string | null;
   workout?: Workout | null;
+}
+
+export interface ProgramDayExercise {
+  id: string;
+  program_day_id: string;
+  exercise_id: string;
+  section: ProgramDayExerciseSection;
+  order_index: number;
+  sets: number;
+  reps_or_seconds: string;
+  rest_seconds: number;
+  created_at?: string;
+  exercise?: Exercise | null;
 }
 
 export interface UserProgram {

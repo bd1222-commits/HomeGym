@@ -9,12 +9,16 @@ import { canAccessWorkoutDay, getSubscriptionAccessState } from "@/lib/subscript
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import {
+  buildPlanFromProgramDayExercises,
   buildResolvedSessionPlan,
   extractActiveRestrictions,
   type ResolvedSessionPlan,
 } from "@/lib/training/alternatives";
-import { batchSignTrainingVideos } from "@/lib/training/storage";
-import { getDurationForLevel } from "@/lib/training/constants";
+import { batchSignTrainingVideos, cleanVideoUrl } from "@/lib/training/storage";
+import {
+  getDurationForLevel,
+  normalizeTrainingDuration,
+} from "@/lib/training/constants";
 import {
   DEFAULT_WORKOUT_COVERS,
   getWorkoutCoverKey,
@@ -22,22 +26,14 @@ import {
   resolveWorkoutCoverUrl,
   WORKOUT_COVER_APP_SETTING_KEY,
 } from "@/lib/training/workoutCovers";
-import {
-  cleanVideoUrl,
-  getV2EasierAlternative,
-  getV2ExerciseBySlug,
-  inferCategoryFromV2Slug,
-  resolveV2LowImpactAlternative,
-  sliceV2SessionDeterministic,
-  toDbExerciseShape,
-  V2_EXERCISES,
-} from "@/lib/training/v2";
 import type {
   CooldownRoutineExercise,
   Exercise,
   ExerciseAlternativeRow,
   Profile,
   Program,
+  ProgramDay,
+  ProgramDayExercise,
   TrainingDuration,
   TrainingSettings,
   WarmupRoutineExercise,
@@ -74,18 +70,69 @@ export default async function WorkoutPage({
     redirect("/auth");
   }
 
-  const [{ data: workoutData }, { data: profileData }] = await Promise.all([
-    supabase.from("workouts").select("*").eq("id", id).maybeSingle(),
-    supabase
-      .from("profiles")
-      .select(
-        "id, display_name, is_pro, pro_expires_at, pro_plan, trial_started_at, created_at, free_messages_used, safety_tags, selected_duration_minutes, active_program_id, track, level"
-      )
-      .eq("id", user.id)
-      .maybeSingle(),
-  ]);
+  const [{ data: workoutById }, { data: programDayById }, { data: profileData }] =
+    await Promise.all([
+      supabase.from("workouts").select("*").eq("id", id).maybeSingle(),
+      supabase.from("program_days").select("*").eq("id", id).maybeSingle(),
+      supabase
+        .from("profiles")
+        .select(
+          "id, display_name, is_pro, pro_expires_at, pro_plan, trial_started_at, created_at, free_messages_used, safety_tags, selected_duration_minutes, active_program_id, track, level"
+        )
+        .eq("id", user.id)
+        .maybeSingle(),
+    ]);
 
-  const workout = workoutData as Workout | null;
+  let workout = (workoutById as Workout | null) ?? null;
+  const resolvedProgramDayById = (programDayById as ProgramDay | null) ?? null;
+
+  if (!workout && resolvedProgramDayById?.workout_id) {
+    const { data: linkedWorkout } = await supabase
+      .from("workouts")
+      .select("*")
+      .eq("id", resolvedProgramDayById.workout_id)
+      .maybeSingle();
+    workout = (linkedWorkout as Workout | null) ?? null;
+  }
+
+  let programFromDay: Program | null = null;
+  if (!workout && resolvedProgramDayById) {
+    const { data: progForDay } = await supabase
+      .from("programs")
+      .select("*")
+      .eq("id", resolvedProgramDayById.program_id)
+      .maybeSingle();
+    programFromDay = (progForDay as Program | null) ?? null;
+    if (programFromDay) {
+      workout = {
+        id: resolvedProgramDayById.workout_id ?? resolvedProgramDayById.id,
+        track: programFromDay.track,
+        level: programFromDay.level,
+        day_number: resolvedProgramDayById.day_number,
+        title:
+          resolvedProgramDayById.title_ar ||
+          resolvedProgramDayById.title_override ||
+          `اليوم ${resolvedProgramDayById.day_number}`,
+        duration_minutes: Math.max(
+          1,
+          resolvedProgramDayById.estimated_minutes ||
+            programFromDay.session_minutes ||
+            getDurationForLevel(programFromDay.level)
+        ),
+        workout_type:
+          resolvedProgramDayById.day_type === "rest" ||
+          resolvedProgramDayById.is_rest_day
+            ? "rest"
+            : "training",
+        week_phase: resolvedProgramDayById.phase_name ?? undefined,
+        is_free: resolvedProgramDayById.day_number === 1,
+        safety_tags: [],
+        thumbnail_url: programFromDay.thumbnail_url ?? null,
+        created_at: new Date().toISOString(),
+      };
+    }
+  }
+
   if (!workout) {
     notFound();
   }
@@ -107,15 +154,17 @@ export default async function WorkoutPage({
     | "level"
   > | null;
 
+  const effectiveDayNumber =
+    resolvedProgramDayById?.day_number ?? workout.day_number;
   const accessState = getSubscriptionAccessState(profile);
-  const canAccess = canAccessWorkoutDay(accessState, workout.day_number);
+  const canAccess = canAccessWorkoutDay(accessState, effectiveDayNumber);
 
   if (!canAccess) {
     const paywallTitle = accessState.isLocked
       ? accessState.status === "pro_expired"
         ? "انتهى اشتراك HomeGym PRO"
         : "انتهت فترة التجربة المجانية (24 ساعة)"
-      : `اليوم ${workout.day_number} متاح لمشتركي HomeGym PRO`;
+      : `اليوم ${effectiveDayNumber} متاح لمشتركي HomeGym PRO`;
 
     const paywallDescription = accessState.isLocked
       ? `انتهت فترة التجربة المجانية ليوم واحد. اختر إحدى باقات Pro لفتح «${workout.title}» وجميع تمارين الخطة كاملة.`
@@ -134,36 +183,12 @@ export default async function WorkoutPage({
     );
   }
 
-  if (workout.workout_type === "rest") {
-    return (
-      <main className="flex min-h-dvh flex-col items-center justify-center bg-[#0E1117] px-5 py-8 text-[#FFFFFF]">
-        <div className="w-full max-w-md space-y-4 rounded-3xl border border-white/10 bg-[#1A1F29] p-6 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#C8FF00]/15 text-[#C8FF00]">
-            <Sparkles className="h-7 w-7" />
-          </div>
-          <h1 className="font-heading text-xl font-extrabold text-white">
-            اليوم يوم راحة وتعافٍ
-          </h1>
-          <p className="text-xs leading-relaxed text-[#9CA3AF]">
-            الراحة جزء أساسي من بناء العضلات وخسارة الوزن بشكل صحي. خذ قسطاً من
-            النوم والمشي الخفيف واستعد للجلسة القادمة!
-          </p>
-          <Link
-            href="/dashboard"
-            className="inline-flex min-h-[48px] w-full items-center justify-center rounded-2xl bg-[#C8FF00] px-5 text-sm font-bold text-[#0E1117]"
-          >
-            العودة للرئيسية
-          </Link>
-        </div>
-      </main>
-    );
-  }
-
   // Load training context cleanly in parallel
   const [
     cms,
     { data: liveCoverRow },
     { data: settingsData },
+    { data: programDayByWorkoutData },
     { data: workoutExercisesData },
     { data: legacyExercisesData },
     { data: allExercisesData },
@@ -180,6 +205,14 @@ export default async function WorkoutPage({
       .eq("key", WORKOUT_COVER_APP_SETTING_KEY)
       .maybeSingle(),
     supabase.from("training_settings").select("*").limit(1).maybeSingle(),
+    resolvedProgramDayById
+      ? Promise.resolve({ data: resolvedProgramDayById })
+      : supabase
+          .from("program_days")
+          .select("*")
+          .eq("workout_id", workout.id)
+          .limit(1)
+          .maybeSingle(),
     supabase
       .from("workout_exercises")
       .select("*")
@@ -195,6 +228,7 @@ export default async function WorkoutPage({
     supabase
       .from("exercises")
       .select("*")
+      .eq("is_active", true)
       .neq("status", "inactive")
       .neq("status", "archived")
       .is("archived_at", null),
@@ -202,15 +236,18 @@ export default async function WorkoutPage({
       .from("exercise_alternatives")
       .select("*")
       .eq("status", "active"),
-    supabase
-      .from("programs")
-      .select(
-        "id, title, goal_ar, description, thumbnail_url, track, level, default_warmup_id, default_cooldown_id"
-      )
-      .eq("track", workout.track)
-      .eq("level", workout.level)
-      .limit(1)
-      .maybeSingle(),
+    programFromDay
+      ? Promise.resolve({ data: programFromDay })
+      : supabase
+          .from("programs")
+          .select(
+            "id, slug, goal, title, title_ar, goal_ar, description, thumbnail_url, track, level, session_minutes, default_warmup_id, default_cooldown_id"
+          )
+          .eq("track", workout.track)
+          .eq("level", workout.level)
+          .eq("is_published", true)
+          .limit(1)
+          .maybeSingle(),
     supabase
       .from("warmup_routines")
       .select("id")
@@ -238,15 +275,30 @@ export default async function WorkoutPage({
   const matchedProgram = programMatchData as Pick<
     Program,
     | "id"
+    | "slug"
+    | "goal"
     | "title"
+    | "title_ar"
     | "goal_ar"
     | "description"
     | "thumbnail_url"
     | "track"
     | "level"
+    | "session_minutes"
     | "default_warmup_id"
     | "default_cooldown_id"
   > | null;
+
+  let resolvedProgramDay = (programDayByWorkoutData as ProgramDay | null) ?? null;
+  if (!resolvedProgramDay && matchedProgram?.id) {
+    const { data: dayByProgAndNum } = await supabase
+      .from("program_days")
+      .select("*")
+      .eq("program_id", matchedProgram.id)
+      .eq("day_number", effectiveDayNumber)
+      .maybeSingle();
+    resolvedProgramDay = (dayByProgAndNum as ProgramDay | null) ?? null;
+  }
 
   const targetWarmupId =
     workout.warmup_routine_id ??
@@ -259,8 +311,15 @@ export default async function WorkoutPage({
     (fallbackCooldownData?.id as string | undefined) ??
     null;
 
-  const [{ data: warmupItemsData }, { data: cooldownItemsData }] =
+  const [{ data: programDayExercisesData }, { data: warmupItemsData }, { data: cooldownItemsData }] =
     await Promise.all([
+      resolvedProgramDay?.id
+        ? supabase
+            .from("program_day_exercises")
+            .select("*")
+            .eq("program_day_id", resolvedProgramDay.id)
+            .order("order_index", { ascending: true })
+        : Promise.resolve({ data: [] }),
       targetWarmupId
         ? supabase
             .from("warmup_routine_exercises")
@@ -307,67 +366,8 @@ export default async function WorkoutPage({
     7200
   );
 
-  const resolveVideoForExercise = (ex: Exercise): string | null => {
-    const publicVideo = cleanVideoUrl(ex.video_url) || cleanVideoUrl(ex.media_url);
-    if (publicVideo) return publicVideo;
-    if (ex.video_storage_path && ex.video_status === "approved") {
-      const signed = signedVideoMap.get(ex.video_storage_path);
-      if (signed) return signed;
-    }
-    return null;
-  };
-
-  const resolveBySlug = (slug: string): Exercise | null => {
-    const sbRow = exerciseBySlug.get(slug) ?? null;
-    const v2Ex = getV2ExerciseBySlug(slug);
-    if (v2Ex) return toDbExerciseShape(v2Ex, sbRow);
-    return sbRow;
-  };
-
-  const resolveSwapAlt = (
-    slug: string,
-    group: "warmup" | "cooldown" | "main",
-    usedSlugs: Set<string>,
-    seedIdx: number
-  ): { altEx: Exercise | null; altVideoUrl: string | null } => {
-    const currentV2 = getV2ExerciseBySlug(slug);
-    const v2Alt = currentV2?.requires_jumping
-      ? resolveV2LowImpactAlternative(slug)
-      : getV2EasierAlternative(slug);
-    if (v2Alt && v2Alt.id !== slug) {
-      const altDb = toDbExerciseShape(v2Alt, exerciseBySlug.get(v2Alt.id) ?? null);
-      return { altEx: altDb, altVideoUrl: resolveVideoForExercise(altDb) };
-    }
-
-    const candidates = V2_EXERCISES.filter((candidate) => {
-      if (candidate.id === slug) return false;
-      const cat = inferCategoryFromV2Slug(candidate.id, candidate.exercise_type);
-      if (group === "warmup") return cat === "warmup";
-      if (group === "cooldown") return cat === "cooldown";
-      if (cat === "warmup" || cat === "cooldown") return false;
-      const isFatLoss = candidate.exercise_type === "لياقة";
-      const matchesTrack = workout.track === "fat_loss" ? isFatLoss : !isFatLoss;
-      return matchesTrack && !usedSlugs.has(candidate.id);
-    });
-
-    const fallbackPool =
-      candidates.length > 0
-        ? candidates
-        : V2_EXERCISES.filter((c) => {
-            if (c.id === slug) return false;
-            const cat = inferCategoryFromV2Slug(c.id, c.exercise_type);
-            if (group === "warmup") return cat === "warmup";
-            if (group === "cooldown") return cat === "cooldown";
-            return cat !== "warmup" && cat !== "cooldown";
-          });
-
-    if (fallbackPool.length === 0) return { altEx: null, altVideoUrl: null };
-    const picked = fallbackPool[seedIdx % fallbackPool.length];
-    const altDb = toDbExerciseShape(picked, exerciseBySlug.get(picked.id) ?? null);
-    return { altEx: altDb, altVideoUrl: resolveVideoForExercise(altDb) };
-  };
-
   const settings = (settingsData ?? null) as TrainingSettings | null;
+  const programDayExercises = (programDayExercisesData ?? []) as ProgramDayExercise[];
   const workoutConfigs = (workoutExercisesData ?? []) as WorkoutExerciseConfig[];
   const warmupItems = (warmupItemsData ?? []) as WarmupRoutineExercise[];
   const cooldownItems = (cooldownItemsData ?? []) as CooldownRoutineExercise[];
@@ -383,152 +383,58 @@ export default async function WorkoutPage({
     enrollment?.mobility_restrictions ?? []
   );
 
-  // Duration is strictly linked to the workout/plan level (20=beginner, 40=intermediate, 60=advanced)
-  const initialDuration: TrainingDuration = getDurationForLevel(workout.level);
-  const enforceNoJumping =
-    activeRestrictions.includes("jumping") ||
-    (profile?.safety_tags ?? []).includes("no_jumping");
+  // Duration is strictly linked to the program/level (20=beginner, 40=intermediate, 60=advanced)
+  const initialDuration: TrainingDuration = normalizeTrainingDuration(
+    matchedProgram?.session_minutes,
+    workout.level
+  );
+
+  const dayType =
+    resolvedProgramDay?.day_type ??
+    (resolvedProgramDay?.is_rest_day || workout.workout_type === "rest"
+      ? "rest"
+      : "training");
+  const isRestDay = dayType === "rest";
+  const isActiveRecovery = dayType === "recovery";
 
   const durations: TrainingDuration[] = [20, 40, 60];
   const plansByDuration = Object.fromEntries(
     durations.map((dur): [TrainingDuration, ResolvedSessionPlan] => {
-      const v2Slice = sliceV2SessionDeterministic(
-        workout.track,
-        workout.level,
-        workout.day_number,
-        dur
-      );
+      if (programDayExercises.length > 0) {
+        return [
+          dur,
+          buildPlanFromProgramDayExercises({
+            durationMinutes: dur,
+            isActiveRecovery,
+            activeRestrictions,
+            settings,
+            dayExercises: programDayExercises,
+            alternatives,
+            exerciseById,
+            exerciseBySlug,
+            signedVideoMap,
+          }),
+        ];
+      }
 
-      if (v2Slice && !v2Slice.isRestDay) {
-        const warmupSet = new Set(v2Slice.warmupSlugs);
-        const mainSet = new Set(v2Slice.mainSlugs);
-        const cooldownSet = new Set(v2Slice.cooldownSlugs);
-
-        const warmupSteps = v2Slice.warmupSlugs
-          .map((slug, idx) => {
-            const ex = resolveBySlug(slug);
-            if (!ex) return null;
-            const { altEx, altVideoUrl } = resolveSwapAlt(
-              slug,
-              "warmup",
-              warmupSet,
-              idx
-            );
-            return {
-              id: `v2-wu-${dur}-${idx}-${slug}`,
-              exercise: ex,
-              prepSeconds: v2Slice.prepSeconds,
-              durationSeconds: v2Slice.warmupWorkSeconds,
-              substitutedFromName: null,
-              signedVideoUrl: resolveVideoForExercise(ex),
-              easierAlternativeExercise: altEx,
-              easierAlternativeVideoUrl: altVideoUrl,
-            };
-          })
-          .filter((s): s is NonNullable<typeof s> => s !== null);
-
-        const mainExercises = v2Slice.mainSlugs
-          .map((slug, idx) => {
-            const origEx = resolveBySlug(slug);
-            if (!origEx) return null;
-
-            const lowImpactV2 =
-              enforceNoJumping && origEx.requires_jumping
-                ? resolveV2LowImpactAlternative(slug)
-                : null;
-            const lowImpactDb = lowImpactV2
-              ? toDbExerciseShape(
-                  lowImpactV2,
-                  exerciseBySlug.get(lowImpactV2.id) ?? null
-                )
-              : null;
-
-            const activeEx = lowImpactDb ?? origEx;
-            const substitutedFromName = lowImpactDb ? origEx.name_ar : null;
-            const substitutionReason = lowImpactDb
-              ? "بديل منخفض التأثير بدون قفز"
-              : null;
-
-            const { altEx, altVideoUrl } = resolveSwapAlt(
-              activeEx.slug ?? slug,
-              "main",
-              mainSet,
-              idx
-            );
-            return {
-              configId: `v2-main-${dur}-${idx}-${slug}`,
-              originalExercise: origEx,
-              exercise: activeEx,
-              sets: v2Slice.mainRounds,
-              reps: null,
-              prepSeconds: v2Slice.prepSeconds,
-              workSeconds: v2Slice.workSeconds,
-              restBetweenSets: v2Slice.restSeconds,
-              restAfterExercise: v2Slice.restSeconds,
-              substitutedFromName,
-              substitutionReason,
-              changeType: lowImpactDb ? ("easier_regression" as const) : null,
-              excluded: false,
-              excludedReason: null,
-              signedVideoUrl: resolveVideoForExercise(activeEx),
-              easierAlternativeExercise: altEx,
-              easierAlternativeVideoUrl: altVideoUrl,
-            };
-          })
-          .filter((s): s is NonNullable<typeof s> => s !== null);
-
-        const cooldownSteps = v2Slice.cooldownSlugs
-          .map((slug, idx) => {
-            const ex = resolveBySlug(slug);
-            if (!ex) return null;
-            const { altEx, altVideoUrl } = resolveSwapAlt(
-              slug,
-              "cooldown",
-              cooldownSet,
-              idx
-            );
-            return {
-              id: `v2-cd-${dur}-${idx}-${slug}`,
-              exercise: ex,
-              prepSeconds: v2Slice.prepSeconds,
-              durationSeconds: v2Slice.cooldownWorkSeconds,
-              substitutedFromName: null,
-              signedVideoUrl: resolveVideoForExercise(ex),
-              easierAlternativeExercise: altEx,
-              easierAlternativeVideoUrl: altVideoUrl,
-            };
-          })
-          .filter((s): s is NonNullable<typeof s> => s !== null);
-
-        const warmupTotalSeconds = warmupSteps.reduce(
-          (sum, s) => sum + s.durationSeconds,
-          0
-        );
-        const cooldownTotalSeconds = cooldownSteps.reduce(
-          (sum, s) => sum + s.durationSeconds,
-          0
-        );
-
+      if (isRestDay) {
         return [
           dur,
           {
             durationMinutes: dur,
             activeRestrictions,
-            warmupSkipped: warmupSteps.length === 0,
-            cooldownSkipped: cooldownSteps.length === 0,
-            isActiveRecovery: v2Slice.isActiveRecovery,
-            circuitRounds: v2Slice.mainRounds,
-            warmupSteps,
-            warmupTotalSeconds,
-            mainExercises,
+            warmupSkipped: true,
+            cooldownSkipped: true,
+            isActiveRecovery: false,
+            circuitRounds: 1,
+            warmupSteps: [],
+            warmupTotalSeconds: 0,
+            mainExercises: [],
             excludedExercises: [],
-            cooldownSteps,
-            cooldownTotalSeconds,
-            mainEstimatedSeconds:
-              v2Slice.totalExpectedSeconds -
-              warmupTotalSeconds -
-              cooldownTotalSeconds,
-            totalEstimatedSeconds: v2Slice.totalExpectedSeconds,
+            cooldownSteps: [],
+            cooldownTotalSeconds: 0,
+            mainEstimatedSeconds: 0,
+            totalEstimatedSeconds: 0,
             needsAdminReview: false,
           },
         ];
@@ -555,17 +461,19 @@ export default async function WorkoutPage({
     })
   ) as Record<TrainingDuration, ResolvedSessionPlan>;
 
-  const hasAnyContent = durations.some(
-    (d) =>
-      plansByDuration[d].mainExercises.length > 0 ||
-      plansByDuration[d].needsAdminReview ||
-      plansByDuration[d].warmupSteps.length > 0
-  );
+  const hasAnyContent =
+    isRestDay ||
+    durations.some(
+      (d) =>
+        plansByDuration[d].mainExercises.length > 0 ||
+        plansByDuration[d].needsAdminReview ||
+        plansByDuration[d].warmupSteps.length > 0
+    );
 
   if (!hasAnyContent) {
     return (
       <main className="flex min-h-dvh flex-col items-center justify-center bg-[#0E1117] px-5 py-8 text-[#FFFFFF]">
-        <div className="w-full max-w-md space-y-4 rounded-3xl border border-white/10 bg-[#1A1F29] p-6 text-center">
+        <div className="w-full max-w-md space-y-4 rounded-3xl border border-white/10 bg-[#161B22] p-6 text-center">
           <h1 className="font-heading text-lg font-bold text-white">
             لا توجد تمارين مضافة لهذه الجلسة بعد
           </h1>
@@ -592,6 +500,10 @@ export default async function WorkoutPage({
     matchedProgram?.thumbnail_url
   );
 
+  const estimatedMinutes =
+    resolvedProgramDay?.estimated_minutes ??
+    (isRestDay ? 0 : initialDuration);
+
   return (
     <WorkoutSessionClient
       userId={user.id}
@@ -600,17 +512,28 @@ export default async function WorkoutPage({
       plansByDuration={plansByDuration}
       planMeta={{
         title:
-          matchedProgram?.title ??
+          matchedProgram?.title_ar ||
+          matchedProgram?.title ||
           (workout.track === "fat_loss"
             ? "خطة التخسيس وحرق الدهون"
             : "خطة الجسم بالكامل وبناء العضلات"),
+        dayTitle:
+          resolvedProgramDay?.title_ar ||
+          resolvedProgramDay?.title_override ||
+          workout.title,
         goalAr:
-          matchedProgram?.goal_ar ??
-          matchedProgram?.description ??
+          resolvedProgramDay?.goal_ar ||
+          matchedProgram?.goal_ar ||
+          matchedProgram?.description ||
           "برنامج منزلي متدرج بدون معدات",
         level: workout.level,
-        dayNumber: workout.day_number,
-        weekPhase: workout.week_phase ?? null,
+        dayNumber: effectiveDayNumber,
+        weekPhase:
+          resolvedProgramDay?.phase_name ?? workout.week_phase ?? null,
+        dayType,
+        estimatedMinutes,
+        defaultRestSeconds: settings?.default_exercise_rest_seconds ?? 30,
+        programDayId: resolvedProgramDay?.id ?? null,
         coverImageUrl,
         fallbackCoverUrl,
       }}

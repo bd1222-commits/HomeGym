@@ -142,7 +142,7 @@ export const DEFAULT_LANDING_CONFIG: LandingPageConfig = {
     primaryCtaText: "ابدأ الاختبار الآن",
     secondaryCtaText: "تسجيل الدخول",
     loginPromptText: "لديك حساب بالفعل؟",
-    logoImagePath: "/images/homegym-logo.jpg",
+    logoImagePath: "/logo.png?v=4",
   },
   beforeAfter: {
     title: "رحلة التحول والتطور البدني من المنزل",

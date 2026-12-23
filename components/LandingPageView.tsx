@@ -90,7 +90,12 @@ export function LandingPageView({ cms, isPreview = false }: LandingPageViewProps
             <div className="w-full max-w-[240px] overflow-hidden rounded-3xl border border-[#C8FF00]/30 bg-[#11161d] p-2 shadow-[0_16px_45px_rgba(0,0,0,0.45)]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={lc.hero.logoImagePath || "/images/homegym-logo.jpg"}
+                src={
+                  !lc.hero.logoImagePath ||
+                  lc.hero.logoImagePath.includes("homegym-logo.jpg")
+                    ? "/logo.png?v=4"
+                    : lc.hero.logoImagePath
+                }
                 alt="شعار HomeGym"
                 className="aspect-square w-full rounded-2xl object-contain"
               />

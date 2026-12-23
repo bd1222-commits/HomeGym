@@ -6,6 +6,7 @@ import { Dumbbell, Film } from "lucide-react";
 interface ExerciseVideoFrameProps {
   src: string | null | undefined;
   title: string;
+  instructions?: string | null;
   autoPlay?: boolean;
   trimStart?: number | null;
   trimEnd?: number | null;
@@ -18,12 +19,13 @@ interface ExerciseVideoFrameProps {
 
 /**
  * Unified mobile-first video frame with locked aspect ratio.
- * Supports silent auto-looping, trimmed start/end bounds, and zoom/pan framing
- * without changing card or player outer dimensions.
+ * Plays silent auto-looping video when `src` exists, and renders a dark
+ * instructional card (never a broken player) when `video_url` is null.
  */
 export function ExerciseVideoFrame({
   src,
   title,
+  instructions,
   autoPlay = true,
   trimStart = 0,
   trimEnd = null,
@@ -83,33 +85,36 @@ export function ExerciseVideoFrame({
   }, [safeEnd, safeStart, src]);
 
   const showVideo = Boolean(src?.trim()) && failedSrc !== src;
+  const conciseInstructions = instructions?.trim() || "";
 
   return (
     <div
-      className={`relative w-full overflow-hidden border border-white/10 bg-[#1A1F29] ${
-        compact ? "aspect-video rounded-xl" : "aspect-[4/3] rounded-3xl"
+      className={`relative w-full overflow-hidden border border-white/10 bg-[#161B22] ${
+        compact ? "min-h-[112px] rounded-xl" : "min-h-[220px] rounded-3xl"
       }`}
     >
       {showVideo ? (
-        <video
-          ref={videoRef}
-          src={src ?? undefined}
-          autoPlay={autoPlay}
-          loop
-          muted
-          playsInline
-          preload={autoPlay ? "auto" : "metadata"}
-          onError={() => setFailedSrc(src ?? "__error__")}
-          style={{
-            transform: `scale(${safeZoom}) translate(${safeX}%, ${safeY}%)`,
-            transformOrigin: "center center",
-          }}
-          className="h-full w-full object-contain bg-black"
-        />
+        <div className={compact ? "aspect-video w-full" : "aspect-[4/3] w-full"}>
+          <video
+            ref={videoRef}
+            src={src ?? undefined}
+            autoPlay={autoPlay}
+            loop
+            muted
+            playsInline
+            preload={autoPlay ? "auto" : "metadata"}
+            onError={() => setFailedSrc(src ?? "__error__")}
+            style={{
+              transform: `scale(${safeZoom}) translate(${safeX}%, ${safeY}%)`,
+              transformOrigin: "center center",
+            }}
+            className="h-full w-full bg-black object-contain"
+          />
+        </div>
       ) : (
-        <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#1A1F29] via-[#131720] to-[#0E1117] p-4 text-center">
+        <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-gradient-to-br from-[#161B22] via-[#12161f] to-[#0E1117] p-5 text-center">
           <div
-            className={`flex items-center justify-center rounded-2xl border border-[#C8FF00]/25 bg-[#0E1117] text-[#C8FF00] ${
+            className={`flex shrink-0 items-center justify-center rounded-2xl border border-[#C8FF00]/30 bg-[#0E1117] text-[#C8FF00] shadow-[0_0_24px_rgba(200,255,0,0.08)] ${
               compact ? "h-9 w-9" : "h-12 w-12"
             }`}
           >
@@ -119,15 +124,25 @@ export function ExerciseVideoFrame({
               <Dumbbell className="h-6 w-6" />
             )}
           </div>
-          {!compact && (
-            <div className="space-y-1">
-              <p className="font-heading text-sm font-bold text-white">
+          {!compact ? (
+            <div className="max-w-sm space-y-1.5">
+              <p className="font-heading text-base font-extrabold text-white">
                 {title}
               </p>
-              <p className="text-[11px] text-[#9CA3AF]">
-                {statusLabel || "الفيديو التوضيحي سيُضاف قريباً من لوحة الإدارة"}
-              </p>
+              {conciseInstructions ? (
+                <p className="text-xs leading-relaxed text-[#D1D5DB]">
+                  {conciseInstructions}
+                </p>
+              ) : (
+                <p className="text-[11px] text-[#9CA3AF]">
+                  {statusLabel || "الفيديو التوضيحي سيُضاف قريباً من لوحة الإدارة"}
+                </p>
+              )}
             </div>
+          ) : (
+            <p className="text-[11px] text-[#9CA3AF]">
+              {statusLabel || "بطاقة إرشادية • اتبع الخطوات أدناه"}
+            </p>
           )}
         </div>
       )}

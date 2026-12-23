@@ -12,17 +12,17 @@ export function BrandLogo({ href = "/", compact = false }: BrandLogoProps) {
       dir="rtl"
     >
       <span
-        className={`flex shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#C8FF00]/30 bg-[#11161d] shadow-[0_0_24px_rgba(200,255,0,0.14)] ${
+        className={`flex shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#C8FF00]/30 bg-[#0E1117] shadow-[0_0_24px_rgba(200,255,0,0.14)] ${
           compact ? "h-9 w-9 sm:h-10 sm:w-10" : "h-10 w-10"
         }`}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src="/images/homegym-logo.jpg"
+          src="/logo.png?v=4"
           alt="Home Gym Logo"
           width={40}
           height={40}
-          className="h-full w-full object-cover object-center"
+          className="h-full w-full object-contain object-center"
         />
       </span>
       <span className="flex min-w-0 flex-col text-right leading-none">

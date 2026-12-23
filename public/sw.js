@@ -1,4 +1,4 @@
-const SW_VERSION = "homegym-sw-v1";
+const SW_VERSION = "homegym-sw-v4";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(self.skipWaiting());

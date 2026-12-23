@@ -5,7 +5,7 @@ import { SubscriptionPaywall } from "@/components/SubscriptionPaywall";
 import { getSubscriptionAccessState } from "@/lib/subscriptions";
 import { createClient } from "@/lib/supabase/server";
 import { normalizeTrainingDuration } from "@/lib/training/constants";
-import type { Program, ProgramDay, TrainingDuration, UserProgram } from "@/types/database";
+import type { Program, ProgramDay, UserProgram } from "@/types/database";
 
 export const dynamic = "force-dynamic";
 
@@ -64,20 +64,26 @@ export default async function ProgramsPage() {
   }
 
   const rawDur = profileRow?.selected_duration_minutes;
-  const initialDuration: TrainingDuration = normalizeTrainingDuration(
-    rawDur,
-    profileRow?.level
-  );
+  const initialDuration = normalizeTrainingDuration(rawDur, profileRow?.level);
+  const programs = ((progRows ?? []) as Program[]).sort((a, b) => {
+    const trackOrder = (t: string) => (t === "fat_loss" ? 0 : 1);
+    const levelOrder = (l: string) =>
+      l === "beginner" ? 0 : l === "intermediate" ? 1 : 2;
+    const tDiff = trackOrder(a.track) - trackOrder(b.track);
+    if (tDiff !== 0) return tDiff;
+    return levelOrder(a.level) - levelOrder(b.level);
+  });
 
   return (
     <ProgramsBrowserClient
       userId={user.id}
-      programs={(progRows ?? []) as Program[]}
+      programs={programs}
       days={(dayRows ?? []) as ProgramDay[]}
       initialEnrollments={(enrollRows ?? []) as UserProgram[]}
       activeProgramId={profileRow?.active_program_id ?? null}
       initialDuration={initialDuration}
       isPro={accessState.hasActivePro}
+      isTrialActive={!accessState.isLocked && !accessState.hasActivePro}
     />
   );
 }

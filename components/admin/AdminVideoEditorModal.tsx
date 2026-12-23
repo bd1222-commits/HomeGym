@@ -220,24 +220,61 @@ export function AdminVideoEditorModal({
     }
   };
 
+function extractBucketObjectPath(
+  url: string | null | undefined,
+  bucket: string
+): string | null {
+  if (!url) return null;
+  const marker = `/storage/v1/object/public/${bucket}/`;
+  const idx = url.indexOf(marker);
+  if (idx === -1) return null;
+  const raw = url.slice(idx + marker.length).split("?")[0];
+  return raw ? decodeURIComponent(raw) : null;
+}
+
   const handleDeleteVideo = async () => {
-    if (!exercise.video_storage_path) return;
+    const hasAny = Boolean(
+      exercise.video_storage_path || exercise.video_url || exercise.media_url
+    );
+    if (!hasAny) return;
     setDeleting(true);
     setErrorMsg(null);
     try {
       const supabase = createClient();
 
-      // Verify no other exercise shares this storage object before removing it
-      const { count: otherRefs } = await supabase
-        .from("exercises")
-        .select("id", { count: "exact", head: true })
-        .eq("video_storage_path", exercise.video_storage_path)
-        .neq("id", exercise.id);
+      // Remove from private training-videos bucket if present
+      if (exercise.video_storage_path) {
+        const { count: otherRefs } = await supabase
+          .from("exercises")
+          .select("id", { count: "exact", head: true })
+          .eq("video_storage_path", exercise.video_storage_path)
+          .neq("id", exercise.id);
 
-      if ((otherRefs ?? 0) === 0) {
-        await supabase.storage
-          .from(TRAINING_VIDEO_BUCKET)
-          .remove([exercise.video_storage_path]);
+        if ((otherRefs ?? 0) === 0) {
+          await supabase.storage
+            .from(TRAINING_VIDEO_BUCKET)
+            .remove([exercise.video_storage_path]);
+        }
+      }
+
+      // Remove from public exercise-videos bucket if present
+      const publicObjPath =
+        extractBucketObjectPath(exercise.video_url, EXERCISE_VIDEO_BUCKET) ||
+        extractBucketObjectPath(exercise.media_url, EXERCISE_VIDEO_BUCKET);
+      if (publicObjPath) {
+        const publicBaseUrl =
+          exercise.video_url || exercise.media_url || "";
+        const { count: otherUrlRefs } = await supabase
+          .from("exercises")
+          .select("id", { count: "exact", head: true })
+          .eq("video_url", publicBaseUrl)
+          .neq("id", exercise.id);
+
+        if ((otherUrlRefs ?? 0) === 0) {
+          await supabase.storage
+            .from(EXERCISE_VIDEO_BUCKET)
+            .remove([publicObjPath]);
+        }
       }
 
       await supabase
@@ -248,6 +285,8 @@ export function AdminVideoEditorModal({
       const { data: updatedRow, error } = await supabase
         .from("exercises")
         .update({
+          video_url: null,
+          media_url: null,
           video_storage_path: null,
           video_duration_seconds: null,
           video_trim_start: 0,
@@ -267,13 +306,16 @@ export function AdminVideoEditorModal({
         p_action: "delete_exercise_video",
         p_entity_type: "exercise",
         p_entity_id: exercise.id,
-        p_old_values: { video_storage_path: exercise.video_storage_path },
+        p_old_values: {
+          video_storage_path: exercise.video_storage_path,
+          video_url: exercise.video_url ?? exercise.media_url ?? null,
+        },
         p_new_values: { video_status: "none" },
       });
 
       onSaved(updatedRow as Exercise, null);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "تعذر حذف الفيديو.");
+      setErrorMsg(formatSupabaseError(err, "تعذر حذف الفيديو."));
     } finally {
       setDeleting(false);
     }
@@ -338,7 +380,11 @@ export function AdminVideoEditorModal({
           <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl bg-[#C8FF00] px-4 text-xs font-bold text-[#0E1117]">
             <Upload className="h-4 w-4" />
             <span>
-              {exercise.video_storage_path ? "استبدال ملف MP4" : "اختيار ملف MP4"}
+              {exercise.video_url ||
+              exercise.media_url ||
+              exercise.video_storage_path
+                ? "استبدال ملف MP4"
+                : "اختيار ملف MP4"}
             </span>
             <input
               type="file"
@@ -357,7 +403,9 @@ export function AdminVideoEditorModal({
             </span>
           )}
 
-          {exercise.video_storage_path && (
+          {(exercise.video_storage_path ||
+            exercise.video_url ||
+            exercise.media_url) && (
             <button
               type="button"
               disabled={deleting}
@@ -365,7 +413,7 @@ export function AdminVideoEditorModal({
               className="inline-flex min-h-[38px] cursor-pointer items-center gap-1 rounded-xl border border-red-500/30 bg-red-500/10 px-3 text-xs text-red-300"
             >
               <Trash2 className="h-3.5 w-3.5" />
-              حذف الفيديو فقط
+              {deleting ? "جارٍ الحذف..." : "حذف الفيديو فقط"}
             </button>
           )}
         </div>
@@ -524,7 +572,13 @@ export function AdminVideoEditorModal({
         <div className="flex gap-2">
           <button
             type="button"
-            disabled={saving || (!file && !exercise.video_storage_path)}
+            disabled={
+              saving ||
+              (!file &&
+                !exercise.video_storage_path &&
+                !exercise.video_url &&
+                !exercise.media_url)
+            }
             onClick={() => void handleSaveAndUpload()}
             className="flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#C8FF00] text-xs font-bold text-[#0E1117] disabled:opacity-50"
           >

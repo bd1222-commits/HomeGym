@@ -22,8 +22,9 @@ export const EXERCISE_CATEGORIES: Array<{
   { id: "glutes_hamstrings", label: "المؤخرة والفخذ الخلفي", order: 8 },
   { id: "cardio", label: "الكارديو", order: 9 },
   { id: "full_body", label: "الجسم الكامل", order: 10 },
-  { id: "warmup", label: "الإحماء والحركة", order: 11 },
-  { id: "cooldown", label: "التهدئة والإطالة", order: 12 },
+  { id: "fat_loss", label: "حرق الدهون", order: 11 },
+  { id: "warmup", label: "الإحماء والحركة", order: 12 },
+  { id: "cooldown", label: "التهدئة والإطالة", order: 13 },
 ];
 
 export const CATEGORY_LABEL_MAP: Record<ExerciseCategory, string> =

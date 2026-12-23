@@ -38,13 +38,12 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: "/favicon.ico", sizes: "48x48" },
-      { url: "/icons/icon-192x192.png", sizes: "192x192", type: "image/png" },
-      { url: "/icons/icon-512x512.png", sizes: "512x512", type: "image/png" },
+      { url: "/icon-192.png?v=4", sizes: "192x192", type: "image/png" },
+      { url: "/icon-512.png?v=4", sizes: "512x512", type: "image/png" },
     ],
-    shortcut: "/favicon.ico",
+    shortcut: "/icon-192.png?v=4",
     apple: [
-      { url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+      { url: "/apple-touch-icon.png?v=4", sizes: "180x180", type: "image/png" },
     ],
   },
   openGraph: {
@@ -53,12 +52,12 @@ export const metadata: Metadata = {
     siteName: "Home Gym",
     title: "Home Gym | جيمك المنزلي بدون معدات",
     description:
-      "جيمك المنزلي بدون معدات — 15 دقيقة يومياً لبناء العضلات أو التخسيس بخطة مخصصة لمستواك وأمان مفاصلك.",
+      "جيمك المنزلي بدون معدات — خطط يومية 20 أو 40 أو 60 دقيقة لبناء العضلات أو التخسيس بدون معدات.",
     images: [
       {
-        url: "/images/homegym-logo.jpg",
-        width: 1024,
-        height: 1024,
+        url: "/logo.png?v=4",
+        width: 512,
+        height: 512,
         alt: "Home Gym",
       },
     ],
@@ -67,8 +66,8 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Home Gym | جيمك المنزلي بدون معدات",
     description:
-      "جيمك المنزلي بدون معدات — 15 دقيقة يومياً لبناء العضلات أو التخسيس بخطة مخصصة لمستواك وأمان مفاصلك.",
-    images: ["/images/homegym-logo.jpg"],
+      "جيمك المنزلي بدون معدات — خطط يومية 20 أو 40 أو 60 دقيقة لبناء العضلات أو التخسيس بدون معدات.",
+    images: ["/logo.png?v=4"],
   },
   other: {
     "spaceremit-verification":

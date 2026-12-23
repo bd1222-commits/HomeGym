@@ -117,7 +117,7 @@ export function WorkoutsExercisesManagerClient({
   const [wTrack, setWTrack] = useState<Track>("muscle");
   const [wLevel, setWLevel] = useState<FitnessLevel>("beginner");
   const [wDayNumber, setWDayNumber] = useState(1);
-  const [wDuration, setWDuration] = useState(15);
+  const [wDuration, setWDuration] = useState(20);
   const [wIsFree, setWIsFree] = useState(false);
   const [wSafetyTags, setWSafetyTags] = useState<SafetyTag[]>([]);
   const [wThumbnail, setWThumbnail] = useState("");
@@ -129,7 +129,7 @@ export function WorkoutsExercisesManagerClient({
   const [eName, setEName] = useState("");
   const [eMediaUrl, setEMediaUrl] = useState("");
   const [eWorkSec, setEWorkSec] = useState(40);
-  const [eRestSec, setERestSec] = useState(20);
+  const [eRestSec, setERestSec] = useState(30);
   const [eOrderIndex, setEOrderIndex] = useState(1);
   const [eTargetMuscle, setETargetMuscle] = useState("الجسم بالكامل");
   const [eDifficulty, setEDifficulty] = useState<FitnessLevel>("beginner");
@@ -243,7 +243,7 @@ export function WorkoutsExercisesManagerClient({
     setWTrack("muscle");
     setWLevel("beginner");
     setWDayNumber(1);
-    setWDuration(15);
+    setWDuration(20);
     setWIsFree(false);
     setWSafetyTags([]);
     setWThumbnail("");
@@ -279,7 +279,7 @@ export function WorkoutsExercisesManagerClient({
         track: wTrack,
         level: wLevel,
         day_number: Math.max(1, Number(wDayNumber) || 1),
-        duration_minutes: Math.max(1, Number(wDuration) || 15),
+        duration_minutes: Math.max(1, Number(wDuration) || 20),
         is_free: wIsFree,
         safety_tags: wSafetyTags,
         thumbnail_url: wThumbnail.trim() || null,
@@ -470,16 +470,22 @@ export function WorkoutsExercisesManagerClient({
         media_url: nextVideoUrl,
         video_status: nextVideoUrl ? "approved" : "none",
         work_seconds: Math.max(5, Number(eWorkSec) || 40),
-        rest_seconds: Math.max(0, Number(eRestSec) || 15),
+        rest_seconds: Math.max(0, Number(eRestSec) || 30),
         order_index: Math.max(1, Number(eOrderIndex) || 1),
         target_muscle: eTargetMuscle.trim() || "الجسم بالكامل",
+        target_muscles: [eTargetMuscle.trim() || "الجسم بالكامل"],
+        level: eDifficulty,
         difficulty: eDifficulty,
         equipment: eEquipment.trim() || "بدون معدات",
+        instructions_ar: eInstructions.trim() || null,
         instructions: eInstructions.trim() || null,
+        common_mistakes_ar: eCommonMistakes.trim() || null,
         common_mistakes: eCommonMistakes.trim() || null,
         warnings: eWarnings.trim() || null,
         safety_tags: eSafetyTags,
         alternatives: cleanedAlternatives,
+        is_active: eIsPublished,
+        status: eIsPublished ? "published" : "inactive",
         is_published: eIsPublished,
         updated_at: new Date().toISOString(),
       };

@@ -51,7 +51,6 @@ import {
   type WorkoutCoverKey,
   type WorkoutCoverOverrides,
 } from "@/lib/training/workoutCovers";
-import { sliceV2SessionDeterministic } from "@/lib/training/v2";
 import { createClient } from "@/lib/supabase/client";
 import type {
   FitnessLevel,
@@ -73,6 +72,8 @@ interface DashboardViewProps {
   activeProgram?: Program | null;
   activeEnrollment?: UserProgram | null;
   activeProgramDays?: ProgramDay[];
+  programDaysByTrackLevel?: Record<string, ProgramDay[]>;
+  dayExerciseCountByProgramDayId?: Record<string, number>;
   announcementBanner?: {
     enabled: boolean;
     text: string;
@@ -110,6 +111,8 @@ export function DashboardView({
   activeProgram,
   activeEnrollment,
   activeProgramDays = [],
+  programDaysByTrackLevel = {},
+  dayExerciseCountByProgramDayId = {},
   announcementBanner,
   welcomeMessage,
   workoutCovers,
@@ -137,18 +140,52 @@ export function DashboardView({
   const currentDay = Math.max(1, profile.current_day ?? 1);
   const rankInfo = getRankInfo(profile.xp);
 
+  const currentTrackLevelDays = useMemo(() => {
+    const key = getWorkoutCoverKey(activeTrack, activeLevel);
+    const list = programDaysByTrackLevel[key];
+    if (list && list.length > 0) return list;
+    if (
+      activeProgram &&
+      activeProgram.track === activeTrack &&
+      activeProgram.level === activeLevel
+    ) {
+      return activeProgramDays;
+    }
+    return [];
+  }, [programDaysByTrackLevel, activeTrack, activeLevel, activeProgram, activeProgramDays]);
+
   const activeProgramDay = useMemo(() => {
+    if (currentTrackLevelDays.length > 0) {
+      return (
+        currentTrackLevelDays.find((d) => d.day_number === currentDay) ??
+        currentTrackLevelDays.find(
+          (d) => d.day_number === effectiveProgramDayNumber
+        ) ??
+        null
+      );
+    }
     if (!activeProgram || activeProgramDays.length === 0) return null;
     return (
       activeProgramDays.find(
         (d) => d.day_number === effectiveProgramDayNumber
       ) ?? null
     );
-  }, [activeProgram, activeProgramDays, effectiveProgramDayNumber]);
+  }, [
+    currentTrackLevelDays,
+    currentDay,
+    activeProgram,
+    activeProgramDays,
+    effectiveProgramDayNumber,
+  ]);
 
-  const isRestDayToday = Boolean(
-    activeProgramDay?.is_rest_day ?? (todayWorkoutPreviewIsRest())
-  );
+  const todayDayType =
+    activeProgramDay?.day_type ??
+    (activeProgramDay?.is_rest_day || todayWorkoutPreviewIsRest()
+      ? "rest"
+      : "training");
+
+  const isRestDayToday = todayDayType === "rest";
+  const isRecoveryDayToday = todayDayType === "recovery";
 
   function todayWorkoutPreviewIsRest() {
     const exact = workouts.find(
@@ -307,20 +344,8 @@ export function DashboardView({
   const progressPercent = Math.round((completedCount / 30) * 100);
   const heroCoverKey = getWorkoutCoverKey(activeTrack, activeLevel);
   const heroCoverUrl = getUnifiedPlanCover(activeTrack, activeLevel);
-  const heroSessionSlice = useMemo(
-    () =>
-      sliceV2SessionDeterministic(
-        activeTrack,
-        activeLevel,
-        todayWorkout?.day_number ?? currentDay,
-        selectedDuration
-      ),
-    [activeTrack, activeLevel, todayWorkout?.day_number, currentDay, selectedDuration]
-  );
-  const heroExerciseCount = heroSessionSlice
-    ? heroSessionSlice.warmupSlugs.length +
-      heroSessionSlice.mainSlugs.length +
-      heroSessionSlice.cooldownSlugs.length
+  const heroExerciseCount = activeProgramDay
+    ? (dayExerciseCountByProgramDayId[activeProgramDay.id] ?? 0)
     : 0;
 
   const trackLevelRows = useMemo(() => {
@@ -330,16 +355,11 @@ export function DashboardView({
           .filter((w) => w.track === activeTrack && w.level === spec.level)
           .sort((a, b) => a.day_number - b.day_number);
         const targetWorkout = findTodayWorkout(levelWorkouts, currentDay);
-        const slice = sliceV2SessionDeterministic(
-          activeTrack,
-          spec.level,
-          targetWorkout?.day_number ?? currentDay,
-          spec.durationMinutes
-        );
-        const exerciseCount = slice
-          ? slice.warmupSlugs.length +
-            slice.mainSlugs.length +
-            slice.cooldownSlugs.length
+        const levelDays = programDaysByTrackLevel[spec.key] ?? [];
+        const targetProgramDay =
+          levelDays.find((d) => d.day_number === currentDay) ?? null;
+        const exerciseCount = targetProgramDay
+          ? (dayExerciseCountByProgramDayId[targetProgramDay.id] ?? 0)
           : 0;
         const coverUrl = resolveWorkoutCoverUrl(
           activeTrack,
@@ -360,7 +380,16 @@ export function DashboardView({
         };
       }
     );
-  }, [activeTrack, workouts, currentDay, workoutCovers, programThumbnails, activeProgram]);
+  }, [
+    activeTrack,
+    workouts,
+    currentDay,
+    programDaysByTrackLevel,
+    dayExerciseCountByProgramDayId,
+    workoutCovers,
+    programThumbnails,
+    activeProgram,
+  ]);
 
   return (
     <main className="mx-auto w-full max-w-lg overflow-x-hidden space-y-5 px-3 py-4 sm:px-6 sm:py-7">
@@ -657,9 +686,14 @@ export function DashboardView({
             <div>
               <p className="text-[11px] font-semibold text-[#C8FF00]">
                 {TRACK_SHORT_LABELS[activeTrack]} • {LEVEL_LABELS[activeLevel] ?? activeLevel}
+                {activeProgramDay?.phase_name
+                  ? ` • ${activeProgramDay.phase_name}`
+                  : ""}
               </p>
               <h2 className="font-heading text-xl leading-snug font-extrabold text-white">
-                {todayWorkout?.title || `خطة ${TRACK_SHORT_LABELS[activeTrack]} — اليوم ${currentDay}`}
+                {activeProgramDay?.title_ar ||
+                  todayWorkout?.title ||
+                  `خطة ${TRACK_SHORT_LABELS[activeTrack]} — اليوم ${currentDay}`}
               </h2>
             </div>
           </div>
@@ -692,19 +726,20 @@ export function DashboardView({
             <div className="space-y-4">
               <div className="space-y-2 rounded-2xl border border-sky-400/30 bg-sky-400/10 p-4">
                 <p className="font-heading text-lg font-extrabold text-white">
-                  اليوم يوم راحة وتعافٍ
+                  {activeProgramDay?.title_ar || "اليوم يوم راحة وتعافٍ"}
                 </p>
                 <p className="text-xs leading-relaxed text-sky-100">
-                  {activeProgramDay?.notes ||
+                  {activeProgramDay?.goal_ar ||
+                    activeProgramDay?.notes ||
                     "جسمك يبني القوة أثناء الاستشفاء. حافظ على شرب الماء، النوم الجيد، أو مشي خفيف 10 دقائق."}
                 </p>
               </div>
-              {todayWorkout && !accessState.isLocked && accessState.hasActivePro ? (
+              {todayWorkout && todayUnlocked ? (
                 <Link
                   href={`/workout/${todayWorkout.id}?duration=${selectedDuration}`}
                   className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#C8FF00] px-5 py-3 text-sm font-extrabold text-[#0E1117]"
                 >
-                  <span>بدء اليوم {currentDay}</span>
+                  <span>عرض يوم الراحة وإكماله</span>
                   <ArrowLeft className="h-4 w-4" />
                 </Link>
               ) : (
@@ -719,10 +754,20 @@ export function DashboardView({
             </div>
           ) : todayWorkout ? (
             <div className="space-y-4">
+              {isRecoveryDayToday && (
+                <div className="rounded-2xl border border-emerald-400/30 bg-emerald-400/10 px-3.5 py-2.5 text-xs text-emerald-100">
+                  {activeProgramDay?.goal_ar ||
+                    "جلسة تعافٍ ونشاط خفيف لاستعادة النشاط وتقليل الإجهاد."}
+                </div>
+              )}
               <div className="flex flex-wrap items-center gap-2 text-xs text-[#9CA3AF]">
                 <span className="font-numeric inline-flex items-center gap-1 rounded-xl bg-[#0E1117] px-3 py-1.5 text-white">
                   <Clock className="h-3.5 w-3.5 text-[#C8FF00]" />
-                  {selectedDuration} دقيقة
+                  {activeProgramDay?.estimated_minutes &&
+                  activeProgramDay.estimated_minutes > 0
+                    ? activeProgramDay.estimated_minutes
+                    : selectedDuration}{" "}
+                  دقيقة
                 </span>
                 {heroExerciseCount > 0 && (
                   <span className="font-numeric inline-flex items-center gap-1 rounded-xl bg-[#0E1117] px-3 py-1.5 text-white">
@@ -918,21 +963,49 @@ export function DashboardView({
         <div className="grid grid-cols-5 gap-2 sm:grid-cols-6">
           {Array.from({ length: 30 }, (_, index) => {
             const day = index + 1;
-            const dayWorkout = workoutByDay.get(day);
+            const dayProgramRow = currentTrackLevelDays.find(
+              (d) => d.day_number === day
+            );
+            const dayWorkout =
+              (dayProgramRow?.workout_id
+                ? workouts.find((w) => w.id === dayProgramRow.workout_id)
+                : undefined) ?? workoutByDay.get(day);
+            const dayType =
+              dayProgramRow?.day_type ??
+              (dayProgramRow?.is_rest_day || dayWorkout?.workout_type === "rest"
+                ? "rest"
+                : "training");
             const isCompleted = day < currentDay;
             const isActive = day === currentDay;
             const isUnlocked = canAccessWorkoutDay(accessState, day);
+            const targetWorkoutId =
+              dayWorkout?.id ?? dayProgramRow?.workout_id ?? null;
 
             const baseClasses =
-              "relative flex min-h-[48px] flex-col items-center justify-center rounded-2xl border text-xs transition-all";
+              "relative flex min-h-[52px] flex-col items-center justify-center rounded-2xl border px-1 text-xs transition-all";
 
             const stateClasses = isActive
               ? "border-[#C8FF00] bg-[#C8FF00] text-[#0E1117] font-extrabold shadow-[0_4px_16px_rgba(200,255,0,0.25)]"
               : isCompleted
                 ? "border-[#C8FF00]/35 bg-[#C8FF00]/10 text-white font-bold"
                 : isUnlocked
-                  ? "border-white/15 bg-[#0E1117] text-white hover:border-[#C8FF00]/50"
+                  ? dayType === "rest"
+                    ? "border-sky-400/25 bg-sky-400/5 text-sky-200 hover:border-sky-400/50"
+                    : dayType === "recovery"
+                      ? "border-emerald-400/25 bg-emerald-400/5 text-emerald-200 hover:border-emerald-400/50"
+                      : dayType === "assessment"
+                        ? "border-amber-400/35 bg-amber-400/10 text-amber-200 hover:border-amber-400/60"
+                        : "border-white/15 bg-[#0E1117] text-white hover:border-[#C8FF00]/50"
                   : "border-white/5 bg-[#0E1117]/70 text-[#9CA3AF]";
+
+            const dayTypeLabel =
+              dayType === "rest"
+                ? "راحة"
+                : dayType === "recovery"
+                  ? "تعافٍ"
+                  : dayType === "assessment"
+                    ? "تقييم"
+                    : null;
 
             const content = (
               <>
@@ -947,17 +1020,21 @@ export function DashboardView({
                   <Lock className="mt-0.5 h-2.5 w-2.5 text-[#9CA3AF]" />
                 ) : isActive ? (
                   <span className="mt-0.5 text-[9px] font-bold">اليوم</span>
+                ) : dayTypeLabel ? (
+                  <span className="mt-0.5 text-[9px] font-semibold opacity-85">
+                    {dayTypeLabel}
+                  </span>
                 ) : null}
               </>
             );
 
-            if (dayWorkout && isUnlocked) {
+            if (targetWorkoutId && isUnlocked) {
               return (
                 <Link
                   key={day}
-                  href={`/workout/${dayWorkout.id}?duration=${selectedDuration}`}
+                  href={`/workout/${targetWorkoutId}?duration=${selectedDuration}`}
                   className={`${baseClasses} ${stateClasses}`}
-                  title={dayWorkout.title}
+                  title={dayProgramRow?.title_ar || dayWorkout?.title || `اليوم ${day}`}
                 >
                   {content}
                 </Link>

@@ -123,9 +123,9 @@ export function PwaInstallBanner() {
         <div className="h-10 w-10 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-[#0E1117]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/icons/icon-192x192.png"
+            src="/icon-192.png?v=4"
             alt="HomeGym"
-            className="h-full w-full object-cover"
+            className="h-full w-full object-contain"
           />
         </div>
 

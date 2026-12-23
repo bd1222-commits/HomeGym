@@ -39,7 +39,11 @@ import {
   RESTRICTION_LABELS,
   VIDEO_STATUS_LABELS,
 } from "@/lib/training/constants";
-import { TRAINING_VIDEO_BUCKET } from "@/lib/training/storage";
+import {
+  EXERCISE_VIDEO_BUCKET,
+  formatSupabaseError,
+  TRAINING_VIDEO_BUCKET,
+} from "@/lib/training/storage";
 import { createClient } from "@/lib/supabase/client";
 import type {
   CooldownRoutine,
@@ -51,6 +55,7 @@ import type {
   FitnessLevel,
   Program,
   ProgramDay,
+  ProgramDayExercise,
   RestrictionType,
   TrainingSettings,
   VideoStatus,
@@ -93,6 +98,7 @@ interface TrainingHubClientProps {
   initialSignedVideos: Record<string, string>;
   initialPrograms: Program[];
   initialProgramDays: ProgramDay[];
+  initialProgramDayExercises?: ProgramDayExercise[];
   initialWorkouts: Workout[];
   initialWorkoutExercises: WorkoutExerciseConfig[];
   initialWarmups: WarmupRoutine[];
@@ -118,6 +124,7 @@ export function TrainingHubClient({
   initialSignedVideos,
   initialPrograms,
   initialProgramDays,
+  initialProgramDayExercises = [],
   initialWorkouts,
   initialWorkoutExercises,
   initialWarmups,
@@ -145,13 +152,15 @@ export function TrainingHubClient({
 
   // Library Movement Group + Filters + Pagination
   const [groupFilter, setGroupFilter] = useState<
-    "basic" | "warmup" | "cooldown" | "archived"
-  >("basic");
+    "all" | "basic" | "warmup" | "cooldown" | "archived"
+  >("all");
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<
     "all" | ExerciseCategory
   >("all");
-  const [levelFilter, setLevelFilter] = useState<"all" | FitnessLevel>("all");
+  const [levelFilter, setLevelFilter] = useState<
+    "all" | "level_all" | FitnessLevel
+  >("all");
   const [videoFilter, setVideoFilter] = useState<"all" | VideoStatus>("all");
   const [page, setPage] = useState(1);
   const [dragExerciseId, setDragExerciseId] = useState<string | null>(null);
@@ -163,35 +172,42 @@ export function TrainingHubClient({
   const [deleteTarget, setDeleteTarget] = useState<Exercise | null>(null);
   const [deleteInspect, setDeleteInspect] =
     useState<DeleteInspectPayload | null>(null);
+  const [deleteProgramDayLinksCount, setDeleteProgramDayLinksCount] =
+    useState(0);
   const [deleteInspectLoading, setDeleteInspectLoading] = useState(false);
   const [deleteExecuting, setDeleteExecuting] = useState(false);
   const [deleteModalError, setDeleteModalError] = useState<string | null>(null);
 
-  // Full 23-field Exercise Edit/Create Modal
+  // Full Exercise Edit/Create Modal (synced with Stage 1 DB schema)
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Exercise | null>(null);
+  const [fSlug, setFSlug] = useState("");
   const [fNameAr, setFNameAr] = useState("");
   const [fNameEn, setFNameEn] = useState("");
-  const [fCategory, setFCategory] = useState<ExerciseCategory>("chest");
+  const [fCategory, setFCategory] = useState<ExerciseCategory>("full_body");
+  const [fExerciseType, setFExerciseType] = useState("strength");
   const [fPrimaryMuscle, setFPrimaryMuscle] = useState("");
   const [fSecondaryMuscles, setFSecondaryMuscles] = useState("");
   const [fDescAr, setFDescAr] = useState("");
   const [fStepsText, setFStepsText] = useState("");
   const [fMistakes, setFMistakes] = useState("");
-  const [fDifficulty, setFDifficulty] = useState<FitnessLevel>("beginner");
+  const [fLevel, setFLevel] = useState<"all" | FitnessLevel>("beginner");
   const [fMovementType, setFMovementType] = useState("compound");
   const [fImpact, setFImpact] = useState<"low" | "moderate" | "high">("low");
   const [fRequiresJump, setFRequiresJump] = useState(false);
   const [fNeedsItem, setFNeedsItem] = useState(false);
   const [fItemNote, setFItemNote] = useState("");
   const [fRestricted, setFRestricted] = useState<RestrictionType[]>([]);
+  const [fSafeAltSlug, setFSafeAltSlug] = useState("");
   const [fRegressionId, setFRegressionId] = useState("");
   const [fProgressionId, setFProgressionId] = useState("");
   const [fSets, setFSets] = useState(3);
+  const [fRepsOrSecLabel, setFRepsOrSecLabel] = useState("40 ثانية");
   const [fReps, setFReps] = useState("12");
   const [fDurationSec, setFDurationSec] = useState("40");
-  const [fRestSec, setFRestSec] = useState(45);
+  const [fRestSec, setFRestSec] = useState(30);
   const [fOrderIndex, setFOrderIndex] = useState(1);
+  const [fIsActive, setFIsActive] = useState(true);
   const [fStatus, setFStatus] = useState<ExercisePublishStatus>("published");
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -243,18 +259,27 @@ export function TrainingHubClient({
         if (categoryFilter !== "all" && e.category !== categoryFilter) {
           return false;
         }
-        if (levelFilter !== "all" && (e.difficulty ?? "beginner") !== levelFilter) {
-          return false;
+        if (levelFilter !== "all") {
+          const exLvl = e.level ?? e.difficulty ?? "beginner";
+          if (levelFilter === "level_all") {
+            if (exLvl !== "all") return false;
+          } else if (exLvl !== levelFilter) {
+            return false;
+          }
         }
         if (videoFilter !== "all" && (e.video_status ?? "none") !== videoFilter) {
           return false;
         }
         if (search.trim()) {
           const q = search.trim().toLowerCase();
+          const muscleStr = Array.isArray(e.target_muscles)
+            ? e.target_muscles.join(" ")
+            : e.target_muscle || "";
           if (
             !e.name_ar.toLowerCase().includes(q) &&
             !(e.name_en || "").toLowerCase().includes(q) &&
-            !(e.target_muscle || "").toLowerCase().includes(q)
+            !(e.slug || "").toLowerCase().includes(q) &&
+            !muscleStr.toLowerCase().includes(q)
           ) {
             return false;
           }
@@ -278,28 +303,33 @@ export function TrainingHubClient({
 
   const openCreateExercise = () => {
     setEditing(null);
+    setFSlug("");
     setFNameAr("");
     setFNameEn("");
-    setFCategory("chest");
-    setFPrimaryMuscle("الصدر");
+    setFCategory("full_body");
+    setFExerciseType("strength");
+    setFPrimaryMuscle("الجسم بالكامل");
     setFSecondaryMuscles("");
     setFDescAr("");
     setFStepsText("");
     setFMistakes("");
-    setFDifficulty("beginner");
+    setFLevel("beginner");
     setFMovementType("compound");
     setFImpact("low");
     setFRequiresJump(false);
     setFNeedsItem(false);
     setFItemNote("");
     setFRestricted([]);
+    setFSafeAltSlug("");
     setFRegressionId("");
     setFProgressionId("");
     setFSets(3);
+    setFRepsOrSecLabel("40 ثانية");
     setFReps("12");
     setFDurationSec("40");
-    setFRestSec(45);
+    setFRestSec(30);
     setFOrderIndex(exercises.length + 1);
+    setFIsActive(true);
     setFStatus("published");
     setErrorMsg(null);
     setFormOpen(true);
@@ -307,31 +337,44 @@ export function TrainingHubClient({
 
   const openEditExercise = (ex: Exercise) => {
     setEditing(ex);
+    setFSlug(ex.slug ?? "");
     setFNameAr(ex.name_ar);
     setFNameEn(ex.name_en ?? "");
     setFCategory(ex.category ?? "full_body");
-    setFPrimaryMuscle(ex.target_muscle ?? "");
+    setFExerciseType(ex.exercise_type ?? "strength");
+    setFPrimaryMuscle(
+      Array.isArray(ex.target_muscles) && ex.target_muscles.length > 0
+        ? ex.target_muscles.join("، ")
+        : ex.target_muscle ?? ""
+    );
     setFSecondaryMuscles((ex.secondary_muscles ?? []).join("، "));
-    setFDescAr(ex.description_ar ?? "");
+    setFDescAr(ex.instructions_ar ?? ex.description_ar ?? ex.instructions ?? "");
     setFStepsText((ex.execution_steps ?? []).join("\n"));
-    setFMistakes(ex.common_mistakes ?? "");
-    setFDifficulty(ex.difficulty ?? "beginner");
+    setFMistakes(ex.common_mistakes_ar ?? ex.common_mistakes ?? "");
+    setFLevel(ex.level ?? ex.difficulty ?? "beginner");
     setFMovementType(ex.movement_type ?? "compound");
     setFImpact(ex.impact_level ?? "low");
     setFRequiresJump(Boolean(ex.requires_jumping));
     setFNeedsItem(Boolean(ex.needs_household_item));
     setFItemNote(ex.household_item_note ?? "");
     setFRestricted(ex.restricted_joints ?? []);
+    setFSafeAltSlug(ex.safe_alternative_slug ?? "");
     setFRegressionId(ex.regression_exercise_id ?? "");
     setFProgressionId(ex.progression_exercise_id ?? "");
     setFSets(ex.default_sets ?? 3);
+    setFRepsOrSecLabel(
+      ex.default_reps_or_seconds ??
+        (ex.default_reps ? `${ex.default_reps} تكرار` : `${ex.work_seconds ?? 40} ثانية`)
+    );
     setFReps(ex.default_reps ? String(ex.default_reps) : "");
     setFDurationSec(
       String(ex.default_duration_seconds ?? ex.work_seconds ?? 40)
     );
-    setFRestSec(ex.default_rest_seconds ?? 45);
+    setFRestSec(ex.rest_seconds ?? ex.default_rest_seconds ?? 30);
     setFOrderIndex(ex.order_index);
-    setFStatus(ex.status ?? (ex.is_published === false ? "draft" : "published"));
+    const activeBool = ex.is_active !== false && ex.status === "published";
+    setFIsActive(activeBool);
+    setFStatus(ex.status ?? (activeBool ? "published" : "inactive"));
     setErrorMsg(null);
     setFormOpen(true);
   };
@@ -349,22 +392,50 @@ export function TrainingHubClient({
         .split("\n")
         .map((s) => s.trim())
         .filter(Boolean);
+      const primaryMusclesArr = fPrimaryMuscle
+        .split(/[,،]/)
+        .map((s) => s.trim())
+        .filter(Boolean);
       const secMuscles = fSecondaryMuscles
         .split(/[,،]/)
         .map((s) => s.trim())
         .filter(Boolean);
 
+      const cleanSlug =
+        fSlug.trim() ||
+        (fNameEn.trim()
+          ? fNameEn
+              .trim()
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, "-")
+              .replace(/^-|-$/g, "")
+          : `exercise-${Date.now()}`);
+
+      const effectiveDifficulty: FitnessLevel =
+        fLevel === "all" ? "beginner" : fLevel;
+      const effectiveStatus: ExercisePublishStatus = fIsActive
+        ? fStatus === "archived"
+          ? "published"
+          : fStatus
+        : "inactive";
+
       const payload = {
+        slug: cleanSlug,
         name_ar: fNameAr.trim(),
         name_en: fNameEn.trim() || null,
         category: fCategory,
-        target_muscle: fPrimaryMuscle.trim() || null,
+        exercise_type: fExerciseType || "strength",
+        level: fLevel,
+        difficulty: effectiveDifficulty,
+        target_muscles: primaryMusclesArr,
+        target_muscle: primaryMusclesArr[0] || fPrimaryMuscle.trim() || null,
         secondary_muscles: secMuscles,
+        instructions_ar: fDescAr.trim() || null,
         description_ar: fDescAr.trim() || null,
         execution_steps: steps,
         instructions: steps[0] || fDescAr.trim() || null,
+        common_mistakes_ar: fMistakes.trim() || null,
         common_mistakes: fMistakes.trim() || null,
-        difficulty: fDifficulty,
         movement_type: fMovementType,
         impact_level: fImpact,
         requires_jumping: fRequiresJump,
@@ -372,19 +443,22 @@ export function TrainingHubClient({
         household_item_note: fNeedsItem ? fItemNote.trim() || null : null,
         equipment: fNeedsItem ? fItemNote.trim() || "أداة منزلية" : "بدون معدات",
         restricted_joints: fRestricted,
+        safe_alternative_slug: fSafeAltSlug.trim() || null,
         regression_exercise_id: fRegressionId || null,
         progression_exercise_id: fProgressionId || null,
-        default_sets: Math.max(1, Number(fSets) || 3),
+        default_sets: Math.max(1, Number(fSets) || 1),
+        default_reps_or_seconds: fRepsOrSecLabel.trim() || "40 ثانية",
         default_reps: fReps.trim() ? Number(fReps) : null,
         default_duration_seconds: fDurationSec.trim()
           ? Number(fDurationSec)
           : null,
         work_seconds: Math.max(10, Number(fDurationSec) || 40),
-        default_rest_seconds: Math.max(0, Number(fRestSec) || 45),
-        rest_seconds: Math.max(0, Number(fRestSec) || 45),
+        default_rest_seconds: Math.max(0, Number(fRestSec) || 0),
+        rest_seconds: Math.max(0, Number(fRestSec) || 0),
         order_index: Math.max(1, Number(fOrderIndex) || 1),
-        status: fStatus,
-        is_published: fStatus === "published",
+        is_active: fIsActive,
+        status: effectiveStatus,
+        is_published: fIsActive && effectiveStatus === "published",
         updated_at: new Date().toISOString(),
       };
 
@@ -405,9 +479,13 @@ export function TrainingHubClient({
           p_entity_type: "exercise",
           p_entity_id: updated.id,
           p_old_values: { name_ar: editing.name_ar },
-          p_new_values: { name_ar: updated.name_ar, status: updated.status },
+          p_new_values: {
+            name_ar: updated.name_ar,
+            status: updated.status,
+            is_active: updated.is_active,
+          },
         });
-        setFeedback("تم تحديث بيانات التمرين بنجاح.");
+        setFeedback("تم تحديث بيانات التمرين في Supabase بنجاح.");
       } else {
         const { data, error } = await supabase
           .from("exercises")
@@ -422,15 +500,15 @@ export function TrainingHubClient({
           p_entity_type: "exercise",
           p_entity_id: created.id,
           p_old_values: null,
-          p_new_values: { name_ar: created.name_ar },
+          p_new_values: { name_ar: created.name_ar, slug: created.slug },
         });
-        setFeedback("تمت إضافة التمرين إلى المكتبة المركزية.");
+        setFeedback("تمت إضافة التمرين إلى مكتبة Supabase بنجاح.");
       }
 
       setFormOpen(false);
       await refreshStats();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "تعذر حفظ التمرين.");
+      setErrorMsg(formatSupabaseError(err, "تعذر حفظ التمرين."));
     } finally {
       setSaving(false);
     }
@@ -438,14 +516,16 @@ export function TrainingHubClient({
 
   const handleToggleExerciseStatus = async (ex: Exercise) => {
     setOpenMenuId(null);
-    const next: ExercisePublishStatus =
-      ex.status === "published" ? "inactive" : "published";
+    const currentlyActive = ex.is_active !== false && ex.status === "published";
+    const next: ExercisePublishStatus = currentlyActive ? "inactive" : "published";
+    const nextActive = !currentlyActive;
     const supabase = createClient();
     const { error } = await supabase
       .from("exercises")
       .update({
+        is_active: nextActive,
         status: next,
-        is_published: next === "published",
+        is_published: nextActive,
         archived_at: null,
         archived_reason: null,
         updated_at: new Date().toISOString(),
@@ -457,8 +537,9 @@ export function TrainingHubClient({
           item.id === ex.id
             ? {
                 ...item,
+                is_active: nextActive,
                 status: next,
-                is_published: next === "published",
+                is_published: nextActive,
                 archived_at: null,
                 archived_reason: null,
               }
@@ -466,9 +547,9 @@ export function TrainingHubClient({
         )
       );
       setFeedback(
-        next === "published"
+        nextActive
           ? `تم تفعيل ونشر «${ex.name_ar}».`
-          : `تم تعطيل «${ex.name_ar}» مؤقتاً.`
+          : `تم إيقاف «${ex.name_ar}» مؤقتاً.`
       );
       await refreshStats();
     }
@@ -478,19 +559,27 @@ export function TrainingHubClient({
     setOpenMenuId(null);
     setDeleteTarget(ex);
     setDeleteInspect(null);
+    setDeleteProgramDayLinksCount(0);
     setDeleteModalError(null);
     setDeleteInspectLoading(true);
     try {
       const supabase = createClient();
-      const { data, error } = await supabase.rpc(
-        "admin_delete_or_archive_exercise",
-        { p_exercise_id: ex.id, p_mode: "inspect" }
-      );
+      const [{ data, error }, { count: dayExCount }] = await Promise.all([
+        supabase.rpc("admin_delete_or_archive_exercise", {
+          p_exercise_id: ex.id,
+          p_mode: "inspect",
+        }),
+        supabase
+          .from("program_day_exercises")
+          .select("id", { count: "exact", head: true })
+          .eq("exercise_id", ex.id),
+      ]);
       if (error) throw error;
+      setDeleteProgramDayLinksCount(dayExCount ?? 0);
       setDeleteInspect(data as DeleteInspectPayload);
     } catch (err) {
       setDeleteModalError(
-        err instanceof Error ? err.message : "تعذر فحص ارتباطات التمرين."
+        formatSupabaseError(err, "تعذر فحص ارتباطات التمرين.")
       );
     } finally {
       setDeleteInspectLoading(false);
@@ -503,6 +592,25 @@ export function TrainingHubClient({
     setDeleteModalError(null);
     try {
       const supabase = createClient();
+
+      if (mode === "delete") {
+        // Safely unlink program_day_exercises references before RPC hard delete
+        if (deleteProgramDayLinksCount > 0) {
+          const { error: unlinkErr } = await supabase
+            .from("program_day_exercises")
+            .delete()
+            .eq("exercise_id", deleteTarget.id);
+          if (unlinkErr) throw unlinkErr;
+        }
+        // Clear self-referencing safe_alternative_slug on other rows
+        if (deleteTarget.slug) {
+          await supabase
+            .from("exercises")
+            .update({ safe_alternative_slug: null })
+            .eq("safe_alternative_slug", deleteTarget.slug);
+        }
+      }
+
       const { data, error } = await supabase.rpc(
         "admin_delete_or_archive_exercise",
         { p_exercise_id: deleteTarget.id, p_mode: mode }
@@ -521,14 +629,33 @@ export function TrainingHubClient({
             .from(TRAINING_VIDEO_BUCKET)
             .remove([res.delete_storage_path]);
         }
+        // Also delete from public exercise-videos bucket if stored there
+        const vidUrl = deleteTarget.video_url || deleteTarget.media_url || "";
+        const marker = `/storage/v1/object/public/${EXERCISE_VIDEO_BUCKET}/`;
+        const markerIdx = vidUrl.indexOf(marker);
+        if (markerIdx !== -1) {
+          const objPath = decodeURIComponent(
+            vidUrl.slice(markerIdx + marker.length).split("?")[0]
+          );
+          if (objPath) {
+            await supabase.storage
+              .from(EXERCISE_VIDEO_BUCKET)
+              .remove([objPath]);
+          }
+        }
         setExercises((prev) => prev.filter((item) => item.id !== deleteTarget.id));
         setFeedback(`تم حذف «${deleteTarget.name_ar}» نهائياً بأمان.`);
       } else {
+        await supabase
+          .from("exercises")
+          .update({ is_active: false })
+          .eq("id", deleteTarget.id);
         setExercises((prev) =>
           prev.map((item) =>
             item.id === deleteTarget.id
               ? {
                   ...item,
+                  is_active: false,
                   status: "archived",
                   is_published: false,
                   archived_at: new Date().toISOString(),
@@ -538,8 +665,8 @@ export function TrainingHubClient({
         );
         setFeedback(
           res.forced_by_links
-            ? `التمرين «${deleteTarget.name_ar}» مرتبط بخطط أو سجلات إنجاز؛ تمت أرشفته بأمان وإخفاؤه من المستخدمين والخطط الجديدة.`
-            : `تمت أرشفة «${deleteTarget.name_ar}» بأمان وإخفاؤه من المستخدمين والخطط الجديدة.`
+            ? `التمرين «${deleteTarget.name_ar}» مرتبط بخطط أو سجلات إنجاز؛ تم إيقافه وأرشفته بأمان.`
+            : `تمت أرشفة «${deleteTarget.name_ar}» وإيقافه بأمان.`
         );
       }
 
@@ -547,9 +674,7 @@ export function TrainingHubClient({
       setDeleteInspect(null);
       await refreshStats();
     } catch (err) {
-      setDeleteModalError(
-        err instanceof Error ? err.message : "تعذر تنفيذ العملية."
-      );
+      setDeleteModalError(formatSupabaseError(err, "تعذر تنفيذ العملية."));
     } finally {
       setDeleteExecuting(false);
     }
@@ -755,6 +880,10 @@ export function TrainingHubClient({
           <div className="flex flex-wrap items-center gap-2">
             {[
               {
+                key: "all" as const,
+                label: `الكل (${activeNonArchivedExercises.length})`,
+              },
+              {
                 key: "basic" as const,
                 label: `التمارين الأساسية (${groupCounts.basic})`,
               },
@@ -834,12 +963,15 @@ export function TrainingHubClient({
               <select
                 value={levelFilter}
                 onChange={(e) => {
-                  setLevelFilter(e.target.value as "all" | FitnessLevel);
+                  setLevelFilter(
+                    e.target.value as "all" | "level_all" | FitnessLevel
+                  );
                   setPage(1);
                 }}
                 className="min-h-[40px] w-full rounded-xl border border-white/15 bg-[#0E1117] px-2.5 text-xs text-white"
               >
                 <option value="all">كل المستويات</option>
+                <option value="level_all">عام (جميع المستويات)</option>
                 <option value="beginner">مبتدئ</option>
                 <option value="intermediate">متوسط</option>
                 <option value="advanced">متقدم</option>
@@ -1076,6 +1208,7 @@ export function TrainingHubClient({
         <TrainingPlansTab
           initialPrograms={initialPrograms}
           initialProgramDays={initialProgramDays}
+          initialProgramDayExercises={initialProgramDayExercises}
           initialWorkouts={initialWorkouts}
           initialWorkoutExercises={initialWorkoutExercises}
           exercises={activeNonArchivedExercises}
@@ -1245,11 +1378,12 @@ export function TrainingHubClient({
               <div className="space-y-3">
                 <div className="grid grid-cols-2 gap-2 rounded-2xl border border-white/10 bg-[#0E1117] p-3 text-xs">
                   <div className="flex justify-between">
-                    <span className="text-[#9CA3AF]">ارتباطات الخطط:</span>
+                    <span className="text-[#9CA3AF]">ارتباطات الخطط والأيام:</span>
                     <span className="font-numeric font-bold text-white">
                       {deleteInspect.workout_exercises_count +
                         deleteInspect.warmup_links_count +
-                        deleteInspect.cooldown_links_count}
+                        deleteInspect.cooldown_links_count +
+                        deleteProgramDayLinksCount}
                     </span>
                   </div>
                   <div className="flex justify-between">
@@ -1407,7 +1541,9 @@ export function TrainingHubClient({
               </div>
 
               <div>
-                <label className="mb-1 block text-[#9CA3AF]">3. الفئة</label>
+                <label className="mb-1 block text-[#9CA3AF]">
+                  3. القسم (Category)
+                </label>
                 <select
                   value={fCategory}
                   onChange={(e) =>
@@ -1424,14 +1560,46 @@ export function TrainingHubClient({
               </div>
               <div>
                 <label className="mb-1 block text-[#9CA3AF]">
-                  4. العضلة الأساسية
+                  4. العضلات المستهدفة (مفصولة بفاصلة)
                 </label>
                 <input
                   type="text"
                   value={fPrimaryMuscle}
                   onChange={(e) => setFPrimaryMuscle(e.target.value)}
+                  placeholder="الصدر، الأكتاف، الذراعين"
                   className="min-h-[40px] w-full rounded-xl border border-white/15 bg-[#0E1117] px-3 text-white"
                 />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[#9CA3AF]">
+                  المعرّف البرمجي (Slug)
+                </label>
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={fSlug}
+                  onChange={(e) => setFSlug(e.target.value)}
+                  placeholder="bodyweight-squats"
+                  className="min-h-[40px] w-full rounded-xl border border-white/15 bg-[#0E1117] px-3 text-white"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[#9CA3AF]">
+                  نوع التمرين (Exercise Type)
+                </label>
+                <select
+                  value={fExerciseType}
+                  onChange={(e) => setFExerciseType(e.target.value)}
+                  className="min-h-[40px] w-full rounded-xl border border-white/15 bg-[#0E1117] px-2 text-white"
+                >
+                  <option value="warmup">إحماء (warmup)</option>
+                  <option value="cardio">كارديو وحرق دهون (cardio)</option>
+                  <option value="strength">قوة وبناء عضلات (strength)</option>
+                  <option value="core">بطن وجذع (core)</option>
+                  <option value="mobility">مرونة (mobility)</option>
+                  <option value="cooldown">تهدئة وإطالة (cooldown)</option>
+                </select>
               </div>
 
               <div className="sm:col-span-2">
@@ -1485,15 +1653,16 @@ export function TrainingHubClient({
               <div>
                 <label className="mb-1 block text-[#9CA3AF]">9. المستوى</label>
                 <select
-                  value={fDifficulty}
+                  value={fLevel}
                   onChange={(e) =>
-                    setFDifficulty(e.target.value as FitnessLevel)
+                    setFLevel(e.target.value as "all" | FitnessLevel)
                   }
                   className="min-h-[40px] w-full rounded-xl border border-white/15 bg-[#0E1117] px-2 text-white"
                 >
-                  <option value="beginner">مبتدئ</option>
-                  <option value="intermediate">متوسط</option>
-                  <option value="advanced">متقدم</option>
+                  <option value="all">جميع المستويات (all)</option>
+                  <option value="beginner">مبتدئ (beginner)</option>
+                  <option value="intermediate">متوسط (intermediate)</option>
+                  <option value="advanced">متقدم (advanced)</option>
                 </select>
               </div>
               <div>
@@ -1596,45 +1765,30 @@ export function TrainingHubClient({
                 </div>
               </div>
 
-              <div>
+              <div className="sm:col-span-2">
                 <label className="mb-1 block text-[#9CA3AF]">
-                  15. التمرين الأسهل (Regression)
+                  15. البديل الآمن الأقل تأثيراً (بدون قفز)
                 </label>
                 <select
-                  value={fRegressionId}
-                  onChange={(e) => setFRegressionId(e.target.value)}
+                  value={fSafeAltSlug}
+                  onChange={(e) => setFSafeAltSlug(e.target.value)}
                   className="min-h-[38px] w-full rounded-xl border border-white/15 bg-[#0E1117] px-2 text-white"
                 >
-                  <option value="">غير محدد</option>
-                  {activeNonArchivedExercises.map((e) => (
-                    <option key={e.id} value={e.id}>
-                      {e.name_ar}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-[#9CA3AF]">
-                  16. التمرين الأصعب (Progression)
-                </label>
-                <select
-                  value={fProgressionId}
-                  onChange={(e) => setFProgressionId(e.target.value)}
-                  className="min-h-[38px] w-full rounded-xl border border-white/15 bg-[#0E1117] px-2 text-white"
-                >
-                  <option value="">غير محدد</option>
-                  {activeNonArchivedExercises.map((e) => (
-                    <option key={e.id} value={e.id}>
-                      {e.name_ar}
-                    </option>
-                  ))}
+                  <option value="">بدون بديل آمن محدد</option>
+                  {activeNonArchivedExercises
+                    .filter((e) => Boolean(e.slug) && e.id !== editing?.id)
+                    .map((e) => (
+                      <option key={e.id} value={e.slug!}>
+                        {e.name_ar} ({e.slug})
+                      </option>
+                    ))}
                 </select>
               </div>
 
-              <div className="grid grid-cols-4 gap-2 sm:col-span-2">
+              <div className="grid grid-cols-2 gap-2 sm:col-span-2 sm:grid-cols-4">
                 <div>
                   <label className="mb-1 block text-[10px] text-[#9CA3AF]">
-                    17. المجموعات
+                    16. المجموعات الافتراضية
                   </label>
                   <input
                     type="number"
@@ -1646,19 +1800,19 @@ export function TrainingHubClient({
                 </div>
                 <div>
                   <label className="mb-1 block text-[10px] text-[#9CA3AF]">
-                    18. التكرارات
+                    17. التكرارات / المدة المعروضة
                   </label>
                   <input
-                    type="number"
-                    min={0}
-                    value={fReps}
-                    onChange={(e) => setFReps(e.target.value)}
-                    className="font-numeric min-h-[38px] w-full rounded-xl border border-white/15 bg-[#0E1117] px-2 text-white"
+                    type="text"
+                    value={fRepsOrSecLabel}
+                    onChange={(e) => setFRepsOrSecLabel(e.target.value)}
+                    placeholder="40 ثانية أو 10-12 تكرار"
+                    className="min-h-[38px] w-full rounded-xl border border-white/15 bg-[#0E1117] px-2 text-white"
                   />
                 </div>
                 <div>
                   <label className="mb-1 block text-[10px] text-[#9CA3AF]">
-                    مدة الأداء (ث)
+                    مدة العمل (ث)
                   </label>
                   <input
                     type="number"
@@ -1670,7 +1824,7 @@ export function TrainingHubClient({
                 </div>
                 <div>
                   <label className="mb-1 block text-[10px] text-[#9CA3AF]">
-                    19. الراحة (ث)
+                    18. الراحة (ث)
                   </label>
                   <input
                     type="number"
@@ -1683,30 +1837,48 @@ export function TrainingHubClient({
               </div>
 
               <div>
-                <label className="mb-1 block text-[#9CA3AF]">22. الترتيب</label>
-                <input
-                  type="number"
-                  min={1}
-                  value={fOrderIndex}
-                  onChange={(e) => setFOrderIndex(Number(e.target.value))}
-                  className="font-numeric min-h-[38px] w-full rounded-xl border border-white/15 bg-[#0E1117] px-3 text-white"
-                />
+                <label className="mb-1 block text-[#9CA3AF]">
+                  تفعيل التمرين في المنصة
+                </label>
+                <label className="flex min-h-[38px] cursor-pointer items-center gap-2 rounded-xl border border-white/15 bg-[#0E1117] px-3 text-white">
+                  <input
+                    type="checkbox"
+                    checked={fIsActive}
+                    onChange={(e) => {
+                      setFIsActive(e.target.checked);
+                      if (e.target.checked && fStatus === "inactive") {
+                        setFStatus("published");
+                      }
+                    }}
+                    className="accent-[#C8FF00]"
+                  />
+                  <span>{fIsActive ? "مفعّل (نشط)" : "موقوف"}</span>
+                </label>
               </div>
               <div>
                 <label className="mb-1 block text-[#9CA3AF]">
-                  23. حالة النشر
+                  الترتيب وحالة النشر
                 </label>
-                <select
-                  value={fStatus}
-                  onChange={(e) =>
-                    setFStatus(e.target.value as ExercisePublishStatus)
-                  }
-                  className="min-h-[38px] w-full rounded-xl border border-white/15 bg-[#0E1117] px-2 text-white"
-                >
-                  <option value="published">منشور للمستخدمين</option>
-                  <option value="draft">مسودة</option>
-                  <option value="inactive">غير نشط</option>
-                </select>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="number"
+                    min={1}
+                    value={fOrderIndex}
+                    onChange={(e) => setFOrderIndex(Number(e.target.value))}
+                    className="font-numeric min-h-[38px] w-full rounded-xl border border-white/15 bg-[#0E1117] px-2 text-white"
+                  />
+                  <select
+                    value={fStatus}
+                    onChange={(e) =>
+                      setFStatus(e.target.value as ExercisePublishStatus)
+                    }
+                    className="min-h-[38px] w-full rounded-xl border border-white/15 bg-[#0E1117] px-2 text-white"
+                  >
+                    <option value="published">منشور</option>
+                    <option value="draft">مسودة</option>
+                    <option value="inactive">غير نشط</option>
+                  </select>
+                </div>
               </div>
             </div>
 

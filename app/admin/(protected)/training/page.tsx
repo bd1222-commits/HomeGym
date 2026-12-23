@@ -3,6 +3,7 @@ import {
   type TrainingStatsPayload,
 } from "@/components/admin/TrainingHubClient";
 import { requireAdminServer } from "@/lib/admin/auth";
+import { fetchAllProgramDayExercises } from "@/lib/training/admin-queries";
 import {
   mergeWorkoutCoverOverrides,
   WORKOUT_COVER_APP_SETTING_KEY,
@@ -15,6 +16,7 @@ import type {
   ExerciseAlternativeRow,
   Program,
   ProgramDay,
+  ProgramDayExercise,
   TrainingSettings,
   WarmupRoutine,
   WarmupRoutineExercise,
@@ -35,6 +37,7 @@ export default async function AdminTrainingPage() {
     { data: exRows },
     { data: progRows },
     { data: dayRows },
+    programDayExercises,
     { data: workoutRows },
     { data: weRows },
     { data: warmupRows },
@@ -54,11 +57,12 @@ export default async function AdminTrainingPage() {
       .from("programs")
       .select("*")
       .order("track", { ascending: true })
-      .order("level", { ascending: true }),
+      .order("session_minutes", { ascending: true }),
     supabase
       .from("program_days")
       .select("*")
       .order("day_number", { ascending: true }),
+    fetchAllProgramDayExercises(supabase),
     supabase
       .from("workouts")
       .select("*")
@@ -138,6 +142,7 @@ export default async function AdminTrainingPage() {
       initialSignedVideos={Object.fromEntries(signedMap)}
       initialPrograms={(progRows ?? []) as Program[]}
       initialProgramDays={(dayRows ?? []) as ProgramDay[]}
+      initialProgramDayExercises={programDayExercises as ProgramDayExercise[]}
       initialWorkouts={(workoutRows ?? []) as Workout[]}
       initialWorkoutExercises={(weRows ?? []) as WorkoutExerciseConfig[]}
       initialWarmups={(warmupRows ?? []) as WarmupRoutine[]}

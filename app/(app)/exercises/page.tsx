@@ -38,10 +38,10 @@ export default async function ExercisesPage() {
   const { data } = await supabase
     .from("exercises")
     .select("*")
+    .eq("is_active", true)
     .eq("status", "published")
     .eq("is_published", true)
     .is("archived_at", null)
-    .not("category", "in", '("warmup","cooldown")')
     .order("order_index", { ascending: true });
 
   const exercises = (data ?? []) as Exercise[];

@@ -296,6 +296,27 @@ export function AdminExerciseVideosSection({
         }
       }
 
+      const targetPublicUrl = ex.video_url || ex.media_url || "";
+      const marker = `/storage/v1/object/public/${EXERCISE_VIDEO_BUCKET}/`;
+      const markerIdx = targetPublicUrl.indexOf(marker);
+      if (markerIdx !== -1) {
+        const objPath = decodeURIComponent(
+          targetPublicUrl.slice(markerIdx + marker.length).split("?")[0]
+        );
+        if (objPath) {
+          const { count: otherUrlRefs } = await supabase
+            .from("exercises")
+            .select("id", { count: "exact", head: true })
+            .eq("video_url", targetPublicUrl)
+            .neq("id", ex.id);
+          if ((otherUrlRefs ?? 0) === 0) {
+            await supabase.storage
+              .from(EXERCISE_VIDEO_BUCKET)
+              .remove([objPath]);
+          }
+        }
+      }
+
       const { data: updatedRow, error } = await supabase
         .from("exercises")
         .update({

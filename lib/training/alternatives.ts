@@ -1,3 +1,4 @@
+import { cleanVideoUrl } from "@/lib/training/storage";
 import {
   DEFAULT_EXERCISE_REST_SECONDS,
   DEFAULT_SET_REST_SECONDS,
@@ -9,6 +10,7 @@ import type {
   CooldownRoutineExercise,
   Exercise,
   ExerciseAlternativeRow,
+  ProgramDayExercise,
   RestrictionType,
   SafetyTag,
   TrainingDuration,
@@ -23,6 +25,7 @@ export interface ResolvedExerciseItem {
   exercise: Exercise;
   sets: number;
   reps: number | null;
+  repsOrSecondsLabel?: string;
   prepSeconds?: number;
   workSeconds: number;
   restBetweenSets: number;
@@ -42,6 +45,8 @@ export interface ResolvedRoutineStep {
   exercise: Exercise;
   prepSeconds?: number;
   durationSeconds: number;
+  repsOrSecondsLabel?: string;
+  restSeconds?: number;
   substitutedFromName: string | null;
   signedVideoUrl?: string | null;
   easierAlternativeExercise?: Exercise | null;
@@ -497,5 +502,352 @@ export function buildResolvedSessionPlan(params: {
     mainEstimatedSeconds,
     totalEstimatedSeconds,
     needsAdminReview: excludedExercises.length > 0,
+  };
+}
+
+export function parseRepsOrSeconds(
+  rawLabel: string | null | undefined,
+  fallbackSeconds = 40
+): {
+  reps: number | null;
+  seconds: number;
+  label: string;
+} {
+  const label = (rawLabel ?? "").trim();
+  if (!label) {
+    return {
+      reps: null,
+      seconds: Math.max(15, fallbackSeconds),
+      label: `${Math.max(15, fallbackSeconds)} ثانية`,
+    };
+  }
+
+  const nums = label.match(/\d+/g)?.map((n) => Number(n)).filter(Number.isFinite) ?? [];
+  const lastNum = nums.length > 0 ? nums[nums.length - 1] : null;
+
+  if (label.includes("تكرار")) {
+    const reps = lastNum && lastNum > 0 ? lastNum : 12;
+    return {
+      reps,
+      seconds: Math.max(30, Math.min(90, reps * 3)),
+      label,
+    };
+  }
+
+  const seconds =
+    lastNum && lastNum > 0 ? lastNum : Math.max(15, fallbackSeconds);
+  return {
+    reps: null,
+    seconds,
+    label,
+  };
+}
+
+function resolveExerciseVideoUrl(
+  ex: Exercise,
+  signedVideoMap: Map<string, string>
+): string | null {
+  const publicUrl = cleanVideoUrl(ex.video_url) || cleanVideoUrl(ex.media_url);
+  if (publicUrl) return publicUrl;
+  if (ex.video_storage_path && ex.video_status === "approved") {
+    return signedVideoMap.get(ex.video_storage_path) ?? null;
+  }
+  return null;
+}
+
+function findEasierAlternativeForExercise(
+  ex: Exercise,
+  section: "warmup" | "main" | "cooldown",
+  activeRestrictions: RestrictionType[],
+  alternatives: ExerciseAlternativeRow[],
+  exerciseById: Map<string, Exercise>,
+  exerciseBySlug: Map<string, Exercise>,
+  usedExerciseIds: Set<string>,
+  seedIdx: number
+): Exercise | null {
+  const slugKey = ex.safe_alternative_slug || ex.easier_alternative_id;
+  if (slugKey) {
+    const bySlug = exerciseBySlug.get(slugKey);
+    if (bySlug && bySlug.id !== ex.id) {
+      return bySlug;
+    }
+  }
+
+  if (ex.regression_exercise_id) {
+    const byReg = exerciseById.get(ex.regression_exercise_id);
+    if (byReg && byReg.id !== ex.id) return byReg;
+  }
+
+  const explicitAlt = alternatives.find(
+    (a) => a.status === "active" && a.original_exercise_id === ex.id
+  );
+  if (explicitAlt) {
+    const alt = exerciseById.get(explicitAlt.alternative_exercise_id);
+    if (alt && alt.id !== ex.id) return alt;
+  }
+
+  // Fallback low-impact alternative from the same library section
+  const all = Array.from(exerciseById.values());
+  const pool = all.filter((candidate) => {
+    if (candidate.id === ex.id) return false;
+    if (section === "warmup") return candidate.category === "warmup";
+    if (section === "cooldown") return candidate.category === "cooldown";
+    if (candidate.category === "warmup" || candidate.category === "cooldown") {
+      return false;
+    }
+    if (candidate.requires_jumping) return false;
+    if (getExerciseConflicts(candidate, activeRestrictions).length > 0) {
+      return false;
+    }
+    return !usedExerciseIds.has(candidate.id);
+  });
+
+  if (pool.length > 0) {
+    return pool[seedIdx % pool.length];
+  }
+  return null;
+}
+
+/**
+ * Builds the session plan directly from normalized Supabase `program_day_exercises` rows.
+ */
+export function buildPlanFromProgramDayExercises(params: {
+  durationMinutes: TrainingDuration;
+  isActiveRecovery?: boolean;
+  activeRestrictions: RestrictionType[];
+  settings: TrainingSettings | null;
+  dayExercises: ProgramDayExercise[];
+  alternatives: ExerciseAlternativeRow[];
+  exerciseById: Map<string, Exercise>;
+  exerciseBySlug: Map<string, Exercise>;
+  signedVideoMap: Map<string, string>;
+}): ResolvedSessionPlan {
+  const {
+    durationMinutes,
+    isActiveRecovery = false,
+    activeRestrictions,
+    settings,
+    dayExercises,
+    alternatives,
+    exerciseById,
+    exerciseBySlug,
+    signedVideoMap,
+  } = params;
+
+  const defaultExRest =
+    settings?.default_exercise_rest_seconds ?? DEFAULT_EXERCISE_REST_SECONDS;
+
+  const sortedBySection = (sec: "warmup" | "main" | "cooldown") =>
+    dayExercises
+      .filter((row) => row.section === sec)
+      .sort((a, b) => a.order_index - b.order_index);
+
+  const warmupRows = sortedBySection("warmup");
+  const mainRows = sortedBySection("main");
+  const cooldownRows = sortedBySection("cooldown");
+
+  const resolveRowExercise = (orig: Exercise) => {
+    const conflicts = getExerciseConflicts(orig, activeRestrictions);
+    if (conflicts.length === 0) {
+      return {
+        exercise: orig,
+        substitutedFromName: null,
+        substitutionReason: null,
+        changeType: null,
+      };
+    }
+
+    const slugKey = orig.safe_alternative_slug || orig.easier_alternative_id;
+    if (slugKey) {
+      let curr: Exercise | undefined = exerciseBySlug.get(slugKey);
+      const visited = new Set<string>([orig.id]);
+      for (let hop = 0; hop < 4 && curr; hop++) {
+        if (visited.has(curr.id)) break;
+        visited.add(curr.id);
+        if (getExerciseConflicts(curr, activeRestrictions).length === 0) {
+          return {
+            exercise: curr,
+            substitutedFromName: orig.name_ar,
+            substitutionReason: `بديل آمن (${conflicts
+              .map((c) => RESTRICTION_LABELS[c])
+              .join(" • ")})`,
+            changeType: "easier_regression" as const,
+          };
+        }
+        const nextSlug = curr.safe_alternative_slug || curr.easier_alternative_id;
+        curr = nextSlug ? exerciseBySlug.get(nextSlug) : undefined;
+      }
+    }
+
+    const fallback = resolveExerciseAgainstRestrictions(
+      orig,
+      activeRestrictions,
+      alternatives,
+      exerciseById
+    );
+    return {
+      exercise: fallback.exercise,
+      substitutedFromName: fallback.substitutedFromName,
+      substitutionReason: fallback.reason,
+      changeType: fallback.changeType,
+    };
+  };
+
+  const usedWarmupIds = new Set(warmupRows.map((r) => r.exercise_id));
+  const warmupSteps: ResolvedRoutineStep[] = warmupRows
+    .map((row, idx) => {
+      const orig = row.exercise ?? exerciseById.get(row.exercise_id);
+      if (!orig) return null;
+      const res = resolveRowExercise(orig);
+      const parsed = parseRepsOrSeconds(
+        row.reps_or_seconds,
+        res.exercise.work_seconds || 40
+      );
+      const altEx = findEasierAlternativeForExercise(
+        res.exercise,
+        "warmup",
+        activeRestrictions,
+        alternatives,
+        exerciseById,
+        exerciseBySlug,
+        usedWarmupIds,
+        idx
+      );
+      return {
+        id: row.id,
+        exercise: res.exercise,
+        prepSeconds: 10,
+        durationSeconds: parsed.seconds,
+        repsOrSecondsLabel: parsed.label,
+        restSeconds: row.rest_seconds || 15,
+        substitutedFromName: res.substitutedFromName,
+        signedVideoUrl: resolveExerciseVideoUrl(res.exercise, signedVideoMap),
+        easierAlternativeExercise: altEx,
+        easierAlternativeVideoUrl: altEx
+          ? resolveExerciseVideoUrl(altEx, signedVideoMap)
+          : null,
+      };
+    })
+    .filter((s): s is NonNullable<typeof s> => s !== null);
+
+  const usedMainIds = new Set(mainRows.map((r) => r.exercise_id));
+  const mainExercises: ResolvedExerciseItem[] = mainRows
+    .map((row, idx) => {
+      const orig = row.exercise ?? exerciseById.get(row.exercise_id);
+      if (!orig) return null;
+      const res = resolveRowExercise(orig);
+      const parsed = parseRepsOrSeconds(
+        row.reps_or_seconds,
+        res.exercise.work_seconds || 40
+      );
+      const restSec =
+        row.rest_seconds > 0 ? row.rest_seconds : defaultExRest;
+      const altEx = findEasierAlternativeForExercise(
+        res.exercise,
+        "main",
+        activeRestrictions,
+        alternatives,
+        exerciseById,
+        exerciseBySlug,
+        usedMainIds,
+        idx
+      );
+      return {
+        configId: row.id,
+        originalExercise: orig,
+        exercise: res.exercise,
+        sets: Math.max(1, row.sets || 2),
+        reps: parsed.reps,
+        repsOrSecondsLabel: parsed.label,
+        prepSeconds: 10,
+        workSeconds: parsed.seconds,
+        restBetweenSets: restSec,
+        restAfterExercise: restSec,
+        substitutedFromName: res.substitutedFromName,
+        substitutionReason: res.substitutionReason,
+        changeType: res.changeType,
+        excluded: false,
+        excludedReason: null,
+        signedVideoUrl: resolveExerciseVideoUrl(res.exercise, signedVideoMap),
+        easierAlternativeExercise: altEx,
+        easierAlternativeVideoUrl: altEx
+          ? resolveExerciseVideoUrl(altEx, signedVideoMap)
+          : null,
+      };
+    })
+    .filter((s): s is NonNullable<typeof s> => s !== null);
+
+  const usedCooldownIds = new Set(cooldownRows.map((r) => r.exercise_id));
+  const cooldownSteps: ResolvedRoutineStep[] = cooldownRows
+    .map((row, idx) => {
+      const orig = row.exercise ?? exerciseById.get(row.exercise_id);
+      if (!orig) return null;
+      const res = resolveRowExercise(orig);
+      const parsed = parseRepsOrSeconds(
+        row.reps_or_seconds,
+        res.exercise.work_seconds || 45
+      );
+      const altEx = findEasierAlternativeForExercise(
+        res.exercise,
+        "cooldown",
+        activeRestrictions,
+        alternatives,
+        exerciseById,
+        exerciseBySlug,
+        usedCooldownIds,
+        idx
+      );
+      return {
+        id: row.id,
+        exercise: res.exercise,
+        prepSeconds: 10,
+        durationSeconds: parsed.seconds,
+        repsOrSecondsLabel: parsed.label,
+        restSeconds: row.rest_seconds || 15,
+        substitutedFromName: res.substitutedFromName,
+        signedVideoUrl: resolveExerciseVideoUrl(res.exercise, signedVideoMap),
+        easierAlternativeExercise: altEx,
+        easierAlternativeVideoUrl: altEx
+          ? resolveExerciseVideoUrl(altEx, signedVideoMap)
+          : null,
+      };
+    })
+    .filter((s): s is NonNullable<typeof s> => s !== null);
+
+  const warmupTotalSeconds = warmupSteps.reduce(
+    (sum, s) => sum + s.durationSeconds + (s.restSeconds ?? 0),
+    0
+  );
+  const cooldownTotalSeconds = cooldownSteps.reduce(
+    (sum, s) => sum + s.durationSeconds + (s.restSeconds ?? 0),
+    0
+  );
+
+  let mainEstimatedSeconds = 0;
+  for (let i = 0; i < mainExercises.length; i++) {
+    const item = mainExercises[i];
+    const workTotal = item.sets * item.workSeconds;
+    const setRestsTotal = Math.max(0, item.sets - 1) * item.restBetweenSets;
+    const exRestAfter =
+      i < mainExercises.length - 1 ? item.restAfterExercise : 0;
+    mainEstimatedSeconds += workTotal + setRestsTotal + exRestAfter;
+  }
+
+  return {
+    durationMinutes,
+    activeRestrictions,
+    warmupSkipped: warmupSteps.length === 0,
+    cooldownSkipped: cooldownSteps.length === 0,
+    isActiveRecovery,
+    warmupSteps,
+    warmupTotalSeconds,
+    mainExercises,
+    excludedExercises: [],
+    cooldownSteps,
+    cooldownTotalSeconds,
+    mainEstimatedSeconds,
+    totalEstimatedSeconds:
+      warmupTotalSeconds + mainEstimatedSeconds + cooldownTotalSeconds,
+    needsAdminReview: false,
   };
 }

@@ -59,7 +59,9 @@ export default async function DashboardPage() {
       .maybeSingle(),
     supabase
       .from("programs")
-      .select("track, level, thumbnail_url")
+      .select(
+        "id, slug, goal, track, level, title, title_ar, duration_days, session_minutes, thumbnail_url, is_published"
+      )
       .eq("is_published", true),
   ]);
 
@@ -67,12 +69,27 @@ export default async function DashboardPage() {
     ? mergeWorkoutCoverOverrides(liveCoverRow.value)
     : cms.workoutCovers;
 
+  const publishedPrograms = (programThumbRows ?? []) as Array<
+    Pick<
+      Program,
+      | "id"
+      | "slug"
+      | "goal"
+      | "track"
+      | "level"
+      | "title"
+      | "title_ar"
+      | "duration_days"
+      | "session_minutes"
+      | "thumbnail_url"
+      | "is_published"
+    >
+  >;
+
   const programThumbnails: Partial<Record<WorkoutCoverKey, string>> = {};
-  for (const row of (programThumbRows ?? []) as Array<{
-    track: string;
-    level: string;
-    thumbnail_url: string | null;
-  }>) {
+  const programById = new Map<string, (typeof publishedPrograms)[number]>();
+  for (const row of publishedPrograms) {
+    programById.set(row.id, row);
     const safeUrl = normalizeSafeImageUrl(row.thumbnail_url);
     if (safeUrl) {
       programThumbnails[getWorkoutCoverKey(row.track, row.level)] = safeUrl;
@@ -111,29 +128,83 @@ export default async function DashboardPage() {
   let activeEnrollment: UserProgram | null = null;
   let activeProgramDays: ProgramDay[] = [];
 
-  if (profile.active_program_id) {
-    const [{ data: progRow }, { data: enrollRow }, { data: daysRows }] =
-      await Promise.all([
-        supabase
-          .from("programs")
-          .select("*")
-          .eq("id", profile.active_program_id)
-          .maybeSingle(),
-        supabase
-          .from("user_programs")
-          .select("*")
-          .eq("user_id", user.id)
-          .eq("program_id", profile.active_program_id)
-          .maybeSingle(),
-        supabase
+  const publishedProgramIds = publishedPrograms.map((p) => p.id);
+  const currentUserDay = Math.max(1, profile.current_day ?? 1);
+
+  const [activeEnrollResult, allDaysResult] = await Promise.all([
+    profile.active_program_id
+      ? Promise.all([
+          supabase
+            .from("programs")
+            .select("*")
+            .eq("id", profile.active_program_id)
+            .maybeSingle(),
+          supabase
+            .from("user_programs")
+            .select("*")
+            .eq("user_id", user.id)
+            .eq("program_id", profile.active_program_id)
+            .maybeSingle(),
+          supabase
+            .from("program_days")
+            .select("*")
+            .eq("program_id", profile.active_program_id)
+            .order("day_number", { ascending: true }),
+        ])
+      : Promise.resolve([
+          { data: null },
+          { data: null },
+          { data: [] },
+        ] as const),
+    publishedProgramIds.length > 0
+      ? supabase
           .from("program_days")
           .select("*")
-          .eq("program_id", profile.active_program_id)
-          .order("day_number", { ascending: true }),
-      ]);
-    activeProgram = (progRow as Program | null) ?? null;
-    activeEnrollment = (enrollRow as UserProgram | null) ?? null;
-    activeProgramDays = (daysRows ?? []) as ProgramDay[];
+          .in("program_id", publishedProgramIds)
+          .order("day_number", { ascending: true })
+      : Promise.resolve({ data: [] }),
+  ]);
+
+  if (profile.active_program_id) {
+    activeProgram = (activeEnrollResult[0].data as Program | null) ?? null;
+    activeEnrollment = (activeEnrollResult[1].data as UserProgram | null) ?? null;
+    activeProgramDays = (activeEnrollResult[2].data ?? []) as ProgramDay[];
+  }
+
+  const allProgramDays = (allDaysResult.data ?? []) as ProgramDay[];
+  const programDaysByTrackLevel: Record<string, ProgramDay[]> = {};
+  const todayProgramDayIds: string[] = [];
+  const effectiveEnrollmentDay = activeEnrollment?.current_day ?? currentUserDay;
+
+  for (const dayRow of allProgramDays) {
+    const prog = programById.get(dayRow.program_id);
+    if (!prog) continue;
+    const key = getWorkoutCoverKey(prog.track, prog.level);
+    if (!programDaysByTrackLevel[key]) {
+      programDaysByTrackLevel[key] = [];
+    }
+    programDaysByTrackLevel[key].push(dayRow);
+    if (
+      dayRow.day_number === currentUserDay ||
+      dayRow.day_number === effectiveEnrollmentDay
+    ) {
+      todayProgramDayIds.push(dayRow.id);
+    }
+  }
+
+  const dayExerciseCountByProgramDayId: Record<string, number> = {};
+  if (todayProgramDayIds.length > 0) {
+    const { data: dayExerciseRows } = await supabase
+      .from("program_day_exercises")
+      .select("program_day_id")
+      .in("program_day_id", todayProgramDayIds);
+
+    for (const row of (dayExerciseRows ?? []) as Array<{
+      program_day_id: string;
+    }>) {
+      dayExerciseCountByProgramDayId[row.program_day_id] =
+        (dayExerciseCountByProgramDayId[row.program_day_id] ?? 0) + 1;
+    }
   }
 
   const showAdminPortalButton =
@@ -149,6 +220,8 @@ export default async function DashboardPage() {
       activeProgram={activeProgram}
       activeEnrollment={activeEnrollment}
       activeProgramDays={activeProgramDays}
+      programDaysByTrackLevel={programDaysByTrackLevel}
+      dayExerciseCountByProgramDayId={dayExerciseCountByProgramDayId}
       announcementBanner={cms.announcementBanner}
       welcomeMessage={cms.welcomeMessage}
       workoutCovers={liveWorkoutCovers}

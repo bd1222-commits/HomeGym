@@ -3,6 +3,22 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 export const TRAINING_VIDEO_BUCKET = "training-videos";
 export const EXERCISE_VIDEO_BUCKET = "exercise-videos";
 
+export function cleanVideoUrl(raw: string | null | undefined): string | null {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const mdMatch = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(trimmed);
+  const url = mdMatch ? mdMatch[2].trim() : trimmed;
+  if (
+    !url.startsWith("http://") &&
+    !url.startsWith("https://") &&
+    !url.startsWith("/")
+  ) {
+    return null;
+  }
+  return url;
+}
+
 export function formatSupabaseError(err: unknown, fallback: string): string {
   if (!err || typeof err !== "object") {
     return typeof err === "string" && err.trim() ? err : fallback;
